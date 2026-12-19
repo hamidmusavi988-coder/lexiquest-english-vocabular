@@ -1,0 +1,332 @@
+package com.lexiquest.vocab
+
+import android.content.Context
+import android.speech.tts.TextToSpeech
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+/* Native text-to-speech */
+class Speaker(context: Context) {
+    private var ready = false
+    private val tts = TextToSpeech(context.applicationContext) { status ->
+        if (status == TextToSpeech.SUCCESS) ready = true
+    }
+
+    init {
+        tts.language = Locale.US
+    }
+
+    fun speak(text: String, rate: Float = 1f) {
+        if (!ready) {
+            tts.language = Locale.US
+        }
+        tts.setSpeechRate(rate)
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lexiquest")
+    }
+
+    fun shutdown() = tts.shutdown()
+}
+
+private data class NavItem(val id: String, val icon: String, val label: String)
+
+private val NAV = listOf(
+    NavItem("home", "home", "HOME"),
+    NavItem("study", "layers", "STUDY"),
+    NavItem("quiz", "zap", "QUIZ"),
+    NavItem("bank", "book", "WORDS"),
+    NavItem("stats", "chart", "STATS")
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LexiQuestApp(store: Store, speaker: Speaker) {
+    @Suppress("UNUSED_EXPRESSION") store.version
+    val palette = palette(store.theme == "dark", store.accent)
+    var view by remember { mutableStateOf("home") }
+    var studyFilter by remember { mutableStateOf("ALL") }
+    var sheetWord by remember { mutableStateOf<Word?>(null) }
+    val speak: (String, Float) -> Unit = { text, rate -> speaker.speak(text, rate) }
+
+    CompositionLocalProvider(LocalPalette provides palette) {
+        val p = palette
+        Box(Modifier.fillMaxSize().background(p.bg)) {
+            GridBackground(p)
+            Column(Modifier.fillMaxSize()) {
+                TopBar(store) {
+                    store.theme = if (store.theme == "dark") "light" else "dark"
+                    store.touch()
+                }
+                Box(Modifier.weight(1f)) {
+                    when (view) {
+                        "home" -> HomeScreen(
+                            store,
+                            goStudy = { studyFilter = it; view = "study" },
+                            goQuiz = { view = "quiz" },
+                            openWord = { sheetWord = it },
+                            speak = speak
+                        )
+                        "study" -> StudyScreen(
+                            store, studyFilter,
+                            setFilter = { studyFilter = it },
+                            goQuiz = { view = "quiz" },
+                            speak = speak
+                        )
+                        "quiz" -> QuizScreen(store, speak)
+                        "bank" -> BankScreen(store) { sheetWord = it }
+                        else -> StatsScreen(store)
+                    }
+                }
+                BottomNav(store, view) { view = it }
+            }
+
+            ConfettiOverlay(store.confettiTick)
+            ToastOverlay(store)
+
+            val word = sheetWord
+            if (word != null) {
+                ModalBottomSheet(
+                    onDismissRequest = { sheetWord = null },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = p.card,
+                    contentColor = p.text,
+                    dragHandle = null
+                ) {
+                    WordDetail(
+                        store, word, speak,
+                        studyLevel = { studyFilter = it; view = "study" },
+                        close = { sheetWord = null }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopBar(store: Store, toggleTheme: () -> Unit) {
+    val p = LocalPalette.current
+    Column {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LogoBars()
+                Spacer(Modifier.width(11.dp))
+                Text(
+                    "LEXIQUEST", color = p.text, fontSize = 20.sp,
+                    fontWeight = FontWeight.ExtraBold, letterSpacing = 0.2.sp
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Pill("flame", p.accent, "${store.streakCount}")
+                Pill("star", Color(0xFFD9A400), "${store.xp}")
+                Box(
+                    Modifier.size(38.dp).clip(RoundedCornerShape(4.dp))
+                        .background(p.card).border(1.dp, p.border, RoundedCornerShape(4.dp))
+                        .clickable { toggleTheme() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    LqIcon(if (store.theme == "dark") "sun" else "moon", p.text, 18.dp)
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(p.border))
+    }
+}
+
+@Composable
+private fun Pill(icon: String, iconColor: Color, text: String) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.clip(RoundedCornerShape(4.dp)).background(p.card)
+            .border(1.dp, p.border, RoundedCornerShape(4.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LqIcon(icon, iconColor, 15.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(text, color = p.text, fontFamily = Mono, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun BottomNav(store: Store, view: String, setView: (String) -> Unit) {
+    val p = LocalPalette.current
+    val due = store.counts().due
+    Box(
+        Modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                .background(p.panel).padding(7.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            NAV.forEach { item ->
+                val active = view == item.id
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(6.dp))
+                        .background(if (active) p.panel2 else Color.Transparent)
+                        .clickable { setView(item.id) }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        LqIcon(
+                            item.icon,
+                            if (active) Yellow else Color(0xFF9D9684),
+                            21.dp
+                        )
+                        if (item.id == "study" && due > 0) {
+                            Box(
+                                Modifier.size(8.dp).clip(RoundedCornerShape(2.dp))
+                                    .background(p.accent)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        item.label,
+                        color = if (active) Yellow else Color(0xFF9D9684),
+                        fontFamily = Mono, fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToastOverlay(store: Store) {
+    val p = LocalPalette.current
+    val toast = store.toast
+    LaunchedEffect(toast) {
+        if (toast != null) {
+            delay(2600)
+            if (store.toast == toast) store.toast = null
+        }
+    }
+    Box(Modifier.fillMaxSize().padding(bottom = 104.dp), contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(visible = toast != null, enter = fadeIn(), exit = fadeOut()) {
+            Box(
+                Modifier.clip(RoundedCornerShape(6.dp)).background(p.panel)
+                    .padding(horizontal = 20.dp, vertical = 13.dp)
+            ) {
+                Text(
+                    toast ?: "", color = p.panelText, fontFamily = Mono,
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+private class Particle(
+    var x: Float, var y: Float, var vx: Float, var vy: Float,
+    val size: Float, val color: Color, var rotation: Float, val spin: Float
+)
+
+@Composable
+private fun ConfettiOverlay(tick: Int) {
+    var particles by remember { mutableStateOf<List<Particle>>(emptyList()) }
+    var progress by remember { mutableStateOf(1f) }
+
+    LaunchedEffect(tick) {
+        if (tick == 0) return@LaunchedEffect
+        val colors = listOf(
+            Color(0xFFF04E36), Yellow, BrandBlue,
+            Color(0xFF16150F), Color(0xFF177A45)
+        )
+        val rnd = Random(tick * 7919)
+        particles = List(90) {
+            val angle = rnd.nextFloat() * Math.PI.toFloat() * 2
+            val speed = 260f + rnd.nextFloat() * 520f
+            Particle(
+                x = 0.5f, y = 0.32f,
+                vx = cos(angle) * speed, vy = sin(angle) * speed - 420f,
+                size = 7f + rnd.nextFloat() * 8f,
+                color = colors[rnd.nextInt(colors.size)],
+                rotation = rnd.nextFloat() * 360f,
+                spin = (rnd.nextFloat() - 0.5f) * 720f
+            )
+        }
+        progress = 0f
+        var last = withFrameNanos { it }
+        while (progress < 1f) {
+            val now = withFrameNanos { it }
+            val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
+            last = now
+            progress += dt / 1.6f
+            for (pt in particles) {
+                pt.vy += 980f * dt
+                pt.vx *= (1f - 0.9f * dt)
+                pt.x += pt.vx * dt / 1080f
+                pt.y += pt.vy * dt / 1920f
+                pt.rotation += pt.spin * dt
+            }
+        }
+        particles = emptyList()
+    }
+
+    if (particles.isNotEmpty()) {
+        Canvas(Modifier.fillMaxSize()) {
+            val alpha = (1f - progress).coerceIn(0f, 1f)
+            for (pt in particles) {
+                drawRect(
+                    color = pt.color.copy(alpha = alpha),
+                    topLeft = Offset(pt.x * size.width, pt.y * size.height),
+                    size = Size(pt.size, pt.size * 0.62f)
+                )
+            }
+        }
+    }
+}
