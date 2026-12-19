@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Open book -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,34 C47,28 38,26 28,28 L28,76 C38,74 47,76 54,82 C61,76 70,74 80,76 L80,28 C70,26 61,28 54,34 Z" />
+    <path
+        android:fillColor="#C7D2FE"
+        android:pathData="M54,40 C48,35 41,33.5 33,34.5 L33,69.5 C41,68.5 48,70 54,75 C60,70 67,68.5 75,69.5 L75,34.5 C67,33.5 60,35 54,40 Z" />
+    <path
+        android:fillColor="#4F46E5"
+        android:pathData="M52.6,40 L55.4,40 L55.4,75 L52.6,75 Z" />
+    <!-- Text lines -->
+    <path
+        android:fillColor="#6366F1"
+        android:pathData="M37,43 L48,45 L48,48.4 L37,46.4 Z M37,52 L48,54 L48,57.4 L37,55.4 Z M37,61 L48,63 L48,66.4 L37,64.4 Z" />
+    <path
+        android:fillColor="#14B8A6"
+        android:pathData="M60,45 L71,43 L71,46.4 L60,48.4 Z M60,54 L71,52 L71,55.4 L60,57.4 Z M60,63 L71,61 L71,64.4 L60,66.4 Z" />
+    <!-- Spark / star above the book -->
+    <path
+        android:fillColor="#FACC15"
+        android:pathData="M54,12 L57.2,21.8 L67.5,22 L59.3,28.2 L62.2,38 L54,32.2 L45.8,38 L48.7,28.2 L40.5,22 L50.8,21.8 Z" />
+</vector>
