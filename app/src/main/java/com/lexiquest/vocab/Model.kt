@@ -357,6 +357,14 @@ class Store(context: Context) {
         p.due = System.currentTimeMillis() + 10 * 60_000L
     }
 
+    /** Add a word to the study queue: learning (unless mastered) and due now. */
+    fun addToStudy(w: Word) {
+        val p = progress.getOrPut(w.word) { Prog() }
+        if (p.status != "mastered") p.status = "learning"
+        p.due = System.currentTimeMillis()
+        touch()
+    }
+
     fun toggleFav(w: Word): Boolean {
         val p = progress.getOrPut(w.word) { Prog() }
         p.fav = !p.fav
