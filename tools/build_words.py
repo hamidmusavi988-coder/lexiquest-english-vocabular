@@ -42,15 +42,12 @@ if problems:
     if len(problems) > 40:
         print(f" ... and {len(problems) - 40} more")
 
-out = ROOT / "app" / "src" / "main" / "assets" / "www" / "words.js"
+# Native app: bundled JSON asset read by Words.load() in Model.kt.
+# Entry: [word, pos, ipa, definition, synonyms, example1, example2, emoji, category]
+out = ROOT / "app" / "src" / "main" / "assets" / "words.json"
+out.parent.mkdir(parents=True, exist_ok=True)
 out.write_text(
-    "/* LexiQuest bundled dataset: "
-    + str(total)
-    + " words, 200 per CEFR level A1-C2.\n"
-    + "   Entry: [word, pos, ipa, definition, synonyms, example1, example2, emoji, category] */\n"
-    + "const WORDS_RAW = "
-    + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    + ";\n",
+    json.dumps(data, ensure_ascii=False, separators=(",", ":")),
     encoding="utf-8",
 )
 print("wrote", out, out.stat().st_size, "bytes")
