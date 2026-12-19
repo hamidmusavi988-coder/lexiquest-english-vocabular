@@ -55,10 +55,14 @@ class StudySession {
 }
 
 fun buildQueue(store: Store, filter: String): List<Word> {
+    // Dictionary-only words the user added live in store.customWords (level
+    // "DICT"); they join All/Due/Favorites and their own DICT filter.
+    val custom = store.customWords.values.toList()
     val pool = when (filter) {
-        "ALL" -> Words.all
-        "DUE" -> Words.all.filter { store.isDue(it) }
-        "FAV" -> Words.all.filter { store.prog(it)?.fav == true }
+        "ALL" -> Words.all + custom
+        "DUE" -> (Words.all + custom).filter { store.isDue(it) }
+        "FAV" -> (Words.all + custom).filter { store.prog(it)?.fav == true }
+        "DICT" -> custom
         else -> Words.ofLevel(filter)
     }
     val due = pool.filter { store.isDue(it) }.shuffled()
@@ -114,6 +118,9 @@ fun StudyScreen(
             LqChip("Favorites", filter == "FAV") { setFilter("FAV") }
             Words.levels.forEach { lv ->
                 LqChip(lv, filter == lv) { setFilter(lv) }
+            }
+            if (store.customWords.isNotEmpty()) {
+                LqChip("DICT", filter == "DICT") { setFilter("DICT") }
             }
         }
         Spacer(Modifier.height(16.dp))

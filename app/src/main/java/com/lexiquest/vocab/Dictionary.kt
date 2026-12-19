@@ -20,10 +20,14 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
@@ -159,8 +164,36 @@ private fun fetchOnlineEntry(word: String): OnlineEntry? {
 
 /* ───────────────────── Dictionary screen ───────────────────── */
 
-private data class DictIndex(val word: Word, val lower: String, val blob: String)
+/**
+ * One searchable dictionary row: either a course word ([course] set, CEFR
+ * badge) or a dictionary-only entry ([dict] set, DICT badge). [lower] and
+ * [blob] are precomputed so filtering never re-lowercases per keystroke.
+ */
+private class DictHit(
+    val course: Word?,
+    val dict: DictEntry?,
+    val lower: String,
+    val blob: String
+) {
+    val displayWord: String get() = course?.word ?: dict!!.word
+    val pos: String get() = course?.pos ?: dict!!.pos
+    val ipa: String get() = course?.ipa ?: dict!!.ipa
+    val def: String get() = course?.def ?: dict!!.def
+    val badge: String get() = course?.level ?: "DICT"
+}
 
+/** First index in [hits] (sorted by lower) whose lower >= [key]. */
+private fun lowerBound(hits: List<DictHit>, key: String): Int {
+    var lo = 0
+    var hi = hits.size
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (hits[mid].lower < key) lo = mid + 1 else hi = mid
+    }
+    return lo
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DictionaryScreen(
     store: Store,
@@ -179,6 +212,22 @@ fun DictionaryScreen(
     var onlineError by remember { mutableStateOf<String?>(null) }
     var onlineJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    // Dictionary-only dataset (62,000 entries) loads lazily in the
+    // background the first time this tab opens; course search works meanwhile.
+    var dictEntries by remember { mutableStateOf(DictionaryData.entries) }
+    var dictLoading by remember { mutableStateOf(!DictionaryData.loaded) }
+    var dictDetail by remember { mutableStateOf<DictEntry?>(null) }
+    LaunchedEffect(Unit) {
+        if (!DictionaryData.loaded) {
+            dictLoading = true
+            dictEntries = withContext(Dispatchers.IO) {
+                runCatching { DictionaryData.load(context) }.getOrDefault(emptyList())
+            }
+            dictLoading = false
+        }
+    }
 
     fun lookupOnline(raw: String) {
         val word = raw.trim().lowercase()
@@ -217,48 +266,89 @@ fun DictionaryScreen(
         onlineError = null
     }
 
-    // Precomputed lowercase index, sorted A–Z once. Filtering 18,000 short
-    // strings per keystroke is fast; rendering is capped incrementally.
-    val index = remember {
+    // Combined index over course + dictionary entries, sorted A–Z. Course
+    // hits are built once; dictionary hits reuse the entries' precomputed
+    // lower/blob, then the two sorted lists are merged in O(n).
+    val courseIndex = remember {
         Words.all.map { w ->
-            DictIndex(
-                word = w,
+            DictHit(
+                course = w, dict = null,
                 lower = w.word.lowercase(),
                 blob = (w.def + " " + w.syn.joinToString(" ") + " " + w.cat).lowercase()
             )
         }.sortedBy { it.lower }
     }
+    val index = remember(dictEntries) {
+        if (dictEntries.isEmpty()) {
+            courseIndex
+        } else {
+            val dictHits = dictEntries.map { e ->
+                DictHit(course = null, dict = e, lower = e.lower, blob = e.blob)
+            }
+            val merged = ArrayList<DictHit>(courseIndex.size + dictHits.size)
+            var i = 0
+            var j = 0
+            while (i < courseIndex.size && j < dictHits.size) {
+                if (courseIndex[i].lower <= dictHits[j].lower) merged.add(courseIndex[i++])
+                else merged.add(dictHits[j++])
+            }
+            while (i < courseIndex.size) merged.add(courseIndex[i++])
+            while (j < dictHits.size) merged.add(dictHits[j++])
+            merged
+        }
+    }
 
     val q = query.trim().lowercase()
-    val filtered = remember(q, letter) {
-        val byLetter = if (letter == null) index
-        else index.filter { it.lower.startsWith(letter!!.lowercaseChar()) }
+    val filtered = remember(index, q, letter) {
+        // Letter browse and prefix matches use binary-search ranges over the
+        // sorted index; only contains/definition matches need a scan.
+        val rangeStart: Int
+        val rangeEnd: Int
+        when {
+            q.isNotEmpty() -> {
+                rangeStart = lowerBound(index, q)
+                rangeEnd = lowerBound(index, q + "\uFFFF")
+            }
+            letter != null -> {
+                val key = letter!!.lowercase()
+                rangeStart = lowerBound(index, key)
+                rangeEnd = lowerBound(index, key + "\uFFFF")
+            }
+            else -> {
+                rangeStart = 0
+                rangeEnd = index.size
+            }
+        }
         if (q.isEmpty()) {
-            byLetter.map { it.word }
+            index.subList(rangeStart, rangeEnd)
         } else {
-            val prefix = mutableListOf<Word>()
-            val contains = mutableListOf<Word>()
-            val other = mutableListOf<Word>()
-            for (entry in byLetter) {
+            val prefix = index.subList(rangeStart, rangeEnd)
+            val contains = mutableListOf<DictHit>()
+            val other = mutableListOf<DictHit>()
+            for (k in index.indices) {
+                if (k in rangeStart until rangeEnd) continue
+                val hit = index[k]
                 when {
-                    entry.lower.startsWith(q) -> prefix.add(entry.word)
-                    entry.lower.contains(q) -> contains.add(entry.word)
-                    entry.blob.contains(q) -> other.add(entry.word)
+                    hit.lower.contains(q) -> contains.add(hit)
+                    hit.blob.contains(q) -> other.add(hit)
                 }
             }
             prefix + contains + other
         }
     }
-    val exactMatch = remember(q) {
+    val exactCourse = remember(q) {
         if (q.isEmpty()) null
         else Words.byWord[q] ?: Words.all.firstOrNull { it.word.equals(q, ignoreCase = true) }
+    }
+    val exactDict = remember(q, dictEntries) {
+        if (q.isEmpty()) null else DictionaryData.byWord[q]
     }
 
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 24.dp)
     ) {
-        Eyebrow("dict", "DICTIONARY · 18,000 WORDS")
+        Eyebrow("dict", "DICTIONARY · 80,000 WORDS")
         Spacer(Modifier.height(16.dp))
         DisplayTitle("Every word.", "Defined.", small = true)
         Spacer(Modifier.height(22.dp))
@@ -270,7 +360,7 @@ fun DictionaryScreen(
                 shown = 60
                 if (onlineFor != null && onlineFor != it.trim().lowercase()) clearOnline()
             },
-            placeholder = { Text("Search 18,000 words…", color = p.muted) },
+            placeholder = { Text("Search 80,000 words…", color = p.muted) },
             leadingIcon = { LqIcon("search", p.muted, 18.dp) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
@@ -287,7 +377,11 @@ fun DictionaryScreen(
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = {
-                if (exactMatch != null) openWord(exactMatch) else lookupOnline(query)
+                when {
+                    exactCourse != null -> openWord(exactCourse)
+                    exactDict != null -> dictDetail = exactDict
+                    else -> lookupOnline(query)
+                }
             }),
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(7.dp),
@@ -323,8 +417,31 @@ fun DictionaryScreen(
         }
         Spacer(Modifier.height(14.dp))
 
-        // Online fallback for words outside the dataset
-        if (q.isNotEmpty() && exactMatch == null) {
+        // Dictionary dataset still loading in the background
+        if (dictLoading) {
+            CardBox(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(
+                        color = p.accent,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "LOADING 62,000 DICTIONARY WORDS…",
+                        color = p.muted, fontFamily = Mono, fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+
+        // Online fallback for words in neither dataset
+        if (q.isNotEmpty() && exactCourse == null && exactDict == null && !dictLoading) {
             when {
                 onlineLoading && onlineFor == q -> {
                     CardBox(Modifier.fillMaxWidth()) {
@@ -353,12 +470,15 @@ fun DictionaryScreen(
                         speak = speak,
                         onSynonym = { syn ->
                             val local = Words.byWord[syn.lowercase()]
-                            if (local != null) {
-                                openWord(local)
-                            } else {
-                                query = syn
-                                shown = 60
-                                lookupOnline(syn)
+                            val dictSyn = DictionaryData.byWord[syn.lowercase()]
+                            when {
+                                local != null -> openWord(local)
+                                dictSyn != null -> dictDetail = dictSyn
+                                else -> {
+                                    query = syn
+                                    shown = 60
+                                    lookupOnline(syn)
+                                }
                             }
                         }
                     )
@@ -383,7 +503,7 @@ fun DictionaryScreen(
                     CardBox(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
                             Text(
-                                "“${query.trim()}” isn't in LexiQuest.",
+                                "“${query.trim()}” isn't in the 80,000 words.",
                                 color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.height(4.dp))
@@ -418,7 +538,7 @@ fun DictionaryScreen(
                 icon = "search",
                 title = "Nothing found.",
                 body = if (q.isNotEmpty())
-                    "No LexiQuest word matches “${query.trim()}”. Try the online lookup above."
+                    "No word matches “${query.trim()}”. Try the online lookup above."
                 else
                     "No words start with this letter yet."
             ) {
@@ -431,8 +551,11 @@ fun DictionaryScreen(
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                filtered.take(shown).forEach { w ->
-                    DictRow(store, w) { openWord(w) }
+                filtered.take(shown).forEach { hit ->
+                    DictRow(store, hit) {
+                        val course = hit.course
+                        if (course != null) openWord(course) else dictDetail = hit.dict
+                    }
                 }
             }
             if (filtered.size > shown) {
@@ -443,12 +566,55 @@ fun DictionaryScreen(
                 ) { shown += 60 }
             }
         }
+        Spacer(Modifier.height(20.dp))
+        Text(
+            "Dictionary data: WordNet, Princeton University",
+            color = p.muted, fontFamily = Mono, fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp
+        )
         Spacer(Modifier.height(16.dp))
+    }
+
+    val detail = dictDetail
+    if (detail != null) {
+        ModalBottomSheet(
+            onDismissRequest = { dictDetail = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = p.card,
+            contentColor = p.text,
+            dragHandle = null
+        ) {
+            androidx.compose.runtime.key(detail.word) {
+                DictDetail(
+                    store = store,
+                    entry = detail,
+                    speak = speak,
+                    close = { dictDetail = null },
+                    onSynonym = { syn ->
+                        val local = Words.byWord[syn.lowercase()]
+                        val dictSyn = DictionaryData.byWord[syn.lowercase()]
+                        when {
+                            local != null -> {
+                                dictDetail = null
+                                openWord(local)
+                            }
+                            dictSyn != null -> dictDetail = dictSyn
+                            else -> {
+                                dictDetail = null
+                                query = syn
+                                shown = 60
+                                lookupOnline(syn)
+                            }
+                        }
+                    }
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun DictRow(store: Store, w: Word, onClick: () -> Unit) {
+private fun DictRow(store: Store, hit: DictHit, onClick: () -> Unit) {
     val p = LocalPalette.current
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
@@ -459,39 +625,177 @@ private fun DictRow(store: Store, w: Word, onClick: () -> Unit) {
     ) {
         Box(
             Modifier.width(4.dp).height(54.dp).clip(RoundedCornerShape(2.dp))
-                .background(LevelColors[w.level] ?: Color.Gray)
+                .background(LevelColors[hit.badge] ?: Color.Gray)
         )
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    w.word, color = p.text, fontSize = 17.5.sp,
+                    hit.displayWord, color = p.text, fontSize = 17.5.sp,
                     fontWeight = FontWeight.ExtraBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(9.dp))
-                LevelBadge(w.level)
-                if (store.prog(w)?.fav == true) {
+                LevelBadge(hit.badge)
+                if (store.progress[hit.displayWord]?.fav == true) {
                     Spacer(Modifier.width(7.dp))
                     LqIcon("star", Color(0xFFD9A400), 15.dp)
                 }
             }
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(w.pos, color = p.muted, fontStyle = FontStyle.Italic, fontSize = 13.5.sp)
-                Spacer(Modifier.width(9.dp))
-                Text(
-                    w.ipa, color = p.accent, fontFamily = Mono,
-                    fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold
-                )
+                Text(hit.pos, color = p.muted, fontStyle = FontStyle.Italic, fontSize = 13.5.sp)
+                if (hit.ipa.isNotBlank()) {
+                    Spacer(Modifier.width(9.dp))
+                    Text(
+                        hit.ipa, color = p.accent, fontFamily = Mono,
+                        fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
             Spacer(Modifier.height(3.dp))
             Text(
-                w.def, color = p.muted, fontSize = 13.5.sp, lineHeight = 19.sp,
+                hit.def, color = p.muted, fontSize = 13.5.sp, lineHeight = 19.sp,
                 maxLines = 2, overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+/* ───────────────── Dictionary-only entry detail sheet ───────────────── */
+
+@Composable
+private fun DictDetail(
+    store: Store,
+    entry: DictEntry,
+    speak: (String, Float) -> Unit,
+    close: () -> Unit,
+    onSynonym: (String) -> Unit
+) {
+    val p = LocalPalette.current
+    @Suppress("UNUSED_EXPRESSION") store.version
+    val prog = store.progress[entry.word]
+    val asWord = remember(entry.word) { entry.toWord() }
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 8.dp)
+    ) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.width(44.dp).height(4.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(p.border)
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LevelBadge("DICT")
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "DICTIONARY", color = p.muted, fontFamily = Mono,
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp
+                )
+            }
+            val fav = prog?.fav == true
+            Box(
+                Modifier.size(38.dp).clickable {
+                    val nowFav = store.toggleDictFav(entry)
+                    store.toast = if (nowFav) "Saved to favorites" else "Removed from favorites"
+                },
+                contentAlignment = Alignment.Center
+            ) { LqIcon("star", if (fav) Color(0xFFD9A400) else p.muted, 25.dp) }
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            DashedEmoji(asWord.emoji, 118.dp, 64)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            entry.word, color = p.text, fontSize = 40.sp, lineHeight = 44.sp,
+            fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.1).sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(entry.pos, color = p.muted, fontStyle = FontStyle.Italic, fontSize = 14.5.sp)
+            if (entry.ipa.isNotBlank()) {
+                Spacer(Modifier.width(11.dp))
+                Text(
+                    entry.ipa, color = p.accent, fontFamily = Mono,
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            AudioButton("Listen", main = true) { speak(entry.word, 1f) }
+            Spacer(Modifier.width(10.dp))
+            AudioButton("Slow", main = false) { speak(entry.word, 0.55f) }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(entry.def, color = p.text, fontSize = 21.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+        if (entry.syn.isNotEmpty()) {
+            Spacer(Modifier.height(13.dp))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                entry.syn.forEach { s ->
+                    SynonymChip(s) { onSynonym(s) }
+                }
+            }
+        }
+        if (entry.ex.isNotBlank()) {
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(p.border))
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "EXAMPLE", color = p.muted, fontFamily = Mono, fontSize = 11.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 2.sp
+            )
+            ExampleRow(asWord, entry.ex) { speak(it, 1f) }
+        }
+        Spacer(Modifier.height(14.dp))
+        val statusText = when {
+            prog == null -> "STATUS: DICTIONARY WORD — NOT IN STUDY YET"
+            prog.due <= System.currentTimeMillis() -> "STATUS: ${prog.status.uppercase()} · DUE NOW"
+            else -> {
+                val days = ((prog.due - System.currentTimeMillis()) / 86_400_000L).toInt()
+                "STATUS: ${prog.status.uppercase()} · NEXT REVIEW IN ${maxOf(1, days)} DAY${if (days == 1) "" else "S"}"
+            }
+        }
+        Text(
+            statusText, color = p.muted, fontFamily = Mono, fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
+        )
+        Spacer(Modifier.height(18.dp))
+        LqButton(
+            when {
+                prog == null -> "Add to study"
+                prog.due <= System.currentTimeMillis() -> "In study · due now"
+                prog.status == "mastered" -> "Review again"
+                else -> "Study sooner · make due"
+            },
+            BtnKind.Primary,
+            icon = if (prog == null) "plus" else "layers",
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            store.addDictToStudy(entry)
+            store.toast = "Added to study — due now"
+        }
+        Spacer(Modifier.height(10.dp))
+        LqButton("Close", BtnKind.Ghost, modifier = Modifier.fillMaxWidth()) { close() }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
