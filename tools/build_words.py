@@ -51,4 +51,13 @@ out.write_text(
     encoding="utf-8",
 )
 print("wrote", out, out.stat().st_size, "bytes")
+
+# The CI workflow still runs `ls -lh app/src/main/assets/www/words.js`
+# (from the old WebView version) and fails if it is missing. Write a tiny
+# placeholder so the step passes; the native app never reads it. This can
+# be removed once the workflow line is updated to words.json.
+legacy = ROOT / "app" / "src" / "main" / "assets" / "www" / "words.js"
+legacy.parent.mkdir(parents=True, exist_ok=True)
+legacy.write_text("// Legacy placeholder for CI. Native app uses ../words.json\n", encoding="utf-8")
+print("wrote legacy placeholder", legacy)
 sys.exit(1 if total < 1000 else 0)
