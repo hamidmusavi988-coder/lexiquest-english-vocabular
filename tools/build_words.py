@@ -13,7 +13,10 @@ total = 0
 seen = {}
 problems = []
 for lv in LEVELS:
-    entries = json.loads((ROOT / "tools" / "data" / f"{lv}.json").read_text(encoding="utf-8"))
+    # A level may be split across several files: A1.json, A1b.json, A1c.json, ...
+    entries = []
+    for part in sorted((ROOT / "tools" / "data").glob(f"{lv}*.json")):
+        entries += json.loads(part.read_text(encoding="utf-8"))
     data[lv] = entries
     total += len(entries)
     words = [e[0].lower() for e in entries]
