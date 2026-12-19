@@ -79,6 +79,7 @@ private val NAV = listOf(
     NavItem("study", "layers", "STUDY"),
     NavItem("quiz", "zap", "QUIZ"),
     NavItem("bank", "book", "WORDS"),
+    NavItem("dict", "dict", "DICT"),
     NavItem("stats", "chart", "STATS")
 )
 
@@ -118,6 +119,7 @@ fun LexiQuestApp(store: Store, speaker: Speaker) {
                         )
                         "quiz" -> QuizScreen(store, speak)
                         "bank" -> BankScreen(store) { sheetWord = it }
+                        "dict" -> DictionaryScreen(store, speak) { sheetWord = it }
                         else -> StatsScreen(store)
                     }
                 }
@@ -136,11 +138,14 @@ fun LexiQuestApp(store: Store, speaker: Speaker) {
                     contentColor = p.text,
                     dragHandle = null
                 ) {
-                    WordDetail(
-                        store, word, speak,
-                        studyLevel = { studyFilter = it; view = "study" },
-                        close = { sheetWord = null }
-                    )
+                    androidx.compose.runtime.key(word.word) {
+                        WordDetail(
+                            store, word, speak,
+                            studyLevel = { studyFilter = it; view = "study" },
+                            close = { sheetWord = null },
+                            openWord = { sheetWord = it }
+                        )
+                    }
                 }
             }
         }
@@ -203,7 +208,7 @@ private fun BottomNav(store: Store, view: String, setView: (String) -> Unit) {
     val due = store.counts().due
     Box(
         Modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 8.dp, vertical = 10.dp)
     ) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
@@ -236,8 +241,8 @@ private fun BottomNav(store: Store, view: String, setView: (String) -> Unit) {
                     Text(
                         item.label,
                         color = if (active) Yellow else Color(0xFF9D9684),
-                        fontFamily = Mono, fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp
+                        fontFamily = Mono, fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
                     )
                 }
             }
