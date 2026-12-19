@@ -61,6 +61,72 @@ object Words {
     fun ofLevel(level: String): List<Word> = all.filter { it.level == level }
 }
 
+/* ───────────────── Dictionary-only entries (WordNet) ───────────────── */
+
+/**
+ * One dictionary-only entry: searchable in the Dictionary tab but not part
+ * of the 18,000-word CEFR course unless the user adds it to study.
+ * [lower] and [blob] are precomputed at parse time (background thread) so
+ * per-keystroke filtering never re-lowercases 62,000 entries.
+ */
+data class DictEntry(
+    val word: String,
+    val pos: String,
+    val ipa: String,
+    val def: String,
+    val syn: List<String>,
+    val ex: String
+) {
+    val lower: String = word.lowercase()
+    val blob: String = (def + " " + syn.joinToString(" ")).lowercase()
+
+    /** Course-style Word used when this entry joins the study queue. */
+    fun toWord(): Word = Word(
+        word = word, level = "DICT", pos = pos, ipa = ipa, def = def, syn = syn,
+        ex = listOf(
+            ex.ifBlank { "Look up \u201C$word\u201D in the dictionary and say it out loud." }
+        ),
+        emoji = "\uD83D\uDCD6", cat = "Dictionary"
+    )
+}
+
+/**
+ * Lazily loaded dictionary dataset (assets/dictionary.json, 62,000 entries).
+ * [load] blocks, so call it from a background dispatcher; results are cached
+ * in memory for the rest of the process.
+ */
+object DictionaryData {
+    @Volatile
+    var entries: List<DictEntry> = emptyList()
+        private set
+    val byWord: MutableMap<String, DictEntry> = mutableMapOf()
+    val loaded: Boolean get() = entries.isNotEmpty()
+
+    @Synchronized
+    fun load(context: Context): List<DictEntry> {
+        if (entries.isNotEmpty()) return entries
+        val text = context.assets.open("dictionary.json")
+            .bufferedReader(Charsets.UTF_8).readText()
+        val arr = JSONArray(text)
+        val out = ArrayList<DictEntry>(arr.length())
+        for (i in 0 until arr.length()) {
+            val e = arr.getJSONArray(i)
+            val entry = DictEntry(
+                word = e.getString(0), pos = e.getString(1),
+                ipa = e.optString(2), def = e.getString(3),
+                syn = e.optString(4).split(",").map { it.trim() }
+                    .filter { it.isNotEmpty() },
+                ex = e.optString(5)
+            )
+            out.add(entry)
+            byWord[entry.lower] = entry
+        }
+        out.sortBy { it.lower }
+        entries = out
+        return out
+    }
+}
+
 /* ───────────────────────── Ranks & achievements ───────────────────────── */
 
 val RANKS = listOf(
@@ -122,6 +188,9 @@ class Store(context: Context) {
 
     var xp = 0
     val progress = mutableMapOf<String, Prog>()
+
+    /** Dictionary-only words the user added to study/favorites, by word. */
+    val customWords = mutableMapOf<String, Word>()
     var streakCount = 0
     var streakLast = ""
     var todayDate = dayString()
@@ -200,6 +269,25 @@ class Store(context: Context) {
                 )
             }
         }
+        customWords.clear()
+        o.optJSONArray("custom")?.let { a ->
+            for (i in 0 until a.length()) {
+                val v = a.optJSONObject(i) ?: continue
+                val w = Word(
+                    word = v.optString("word"), level = "DICT",
+                    pos = v.optString("pos"), ipa = v.optString("ipa"),
+                    def = v.optString("def"),
+                    syn = v.optJSONArray("syn")?.let { s ->
+                        (0 until s.length()).map { s.optString(it) }
+                    } ?: emptyList(),
+                    ex = v.optJSONArray("ex")?.let { s ->
+                        (0 until s.length()).map { s.optString(it) }
+                    }?.ifEmpty { listOf("") } ?: listOf(""),
+                    emoji = "\uD83D\uDCD6", cat = "Dictionary"
+                )
+                if (w.word.isNotEmpty()) customWords[w.word] = w
+            }
+        }
         rolloverDay()
     }
 
@@ -232,6 +320,17 @@ class Store(context: Context) {
             )
         }
         o.put("progress", p)
+        val custom = JSONArray()
+        for ((_, w) in customWords) {
+            custom.put(
+                JSONObject()
+                    .put("word", w.word).put("pos", w.pos).put("ipa", w.ipa)
+                    .put("def", w.def)
+                    .put("syn", JSONArray(w.syn))
+                    .put("ex", JSONArray(w.ex))
+            )
+        }
+        o.put("custom", custom)
         return o.toString()
     }
 
@@ -255,7 +354,7 @@ class Store(context: Context) {
     fun counts(): Counts {
         var newC = 0; var learning = 0; var mastered = 0; var due = 0; var fav = 0
         val now = System.currentTimeMillis()
-        for (w in Words.all) {
+        for (w in Words.all + customWords.values) {
             val p = progress[w.word]
             if (p == null) newC++
             else {
@@ -264,7 +363,7 @@ class Store(context: Context) {
                 if (p.fav) fav++
             }
         }
-        return Counts(Words.all.size, newC, learning, mastered, due, fav)
+        return Counts(Words.all.size + customWords.size, newC, learning, mastered, due, fav)
     }
 
     fun levelCounts(level: String): Counts {
@@ -365,6 +464,31 @@ class Store(context: Context) {
         touch()
     }
 
+    /**
+     * Add a dictionary-only entry to study: its data is persisted as a custom
+     * word (level "DICT") so Study can show it without the dictionary dataset.
+     */
+    fun addDictToStudy(entry: DictEntry): Word {
+        val w = entry.toWord()
+        customWords[w.word] = w
+        val p = progress.getOrPut(w.word) { Prog() }
+        if (p.status != "mastered") p.status = "learning"
+        p.due = System.currentTimeMillis()
+        touch()
+        return w
+    }
+
+    /** Favorite toggle for a dictionary-only entry; persists it as custom. */
+    fun toggleDictFav(entry: DictEntry): Boolean {
+        val w = entry.toWord()
+        if (w.word !in customWords) customWords[w.word] = w
+        val p = progress.getOrPut(w.word) { Prog() }
+        p.fav = !p.fav
+        checkAchievements()
+        touch()
+        return p.fav
+    }
+
     fun toggleFav(w: Word): Boolean {
         val p = progress.getOrPut(w.word) { Prog() }
         p.fav = !p.fav
@@ -387,7 +511,7 @@ class Store(context: Context) {
         val keepTheme = theme
         val keepAccent = accent
         val keepGoal = goal
-        xp = 0; progress.clear(); streakCount = 0; streakLast = ""
+        xp = 0; progress.clear(); customWords.clear(); streakCount = 0; streakLast = ""
         todayReviews = 0; history.clear(); achievements.clear()
         quizAnswered = 0; quizCorrect = 0; bestQuiz = 0; bestSpeed = 0
         totalReviews = 0
