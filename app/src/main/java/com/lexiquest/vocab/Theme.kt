@@ -380,3 +380,25 @@ fun highlighted(sentence: String, word: String, accent: Color): androidx.compose
     builder.append(sentence.substring(last))
     return builder.toAnnotatedString()
 }
+
+
+/** Editorial toggle switch (ink track, paper knob) matching LqChip style. */
+@Composable
+fun LqToggle(checked: Boolean, onToggle: (Boolean) -> Unit) {
+    val p = LocalPalette.current
+    Box(
+        Modifier
+            .size(width = 56.dp, height = 32.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (checked) p.ink else p.card)
+            .border(1.5.dp, if (checked) p.ink else p.border, RoundedCornerShape(999.dp))
+            .clickable { onToggle(!checked) }
+            .padding(3.dp),
+        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+    ) {
+        Box(
+            Modifier.size(24.dp).clip(RoundedCornerShape(999.dp))
+                .background(if (checked) Yellow else p.muted)
+        )
+    }
+}

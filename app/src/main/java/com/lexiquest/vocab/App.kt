@@ -89,14 +89,53 @@ fun LexiQuestApp(store: Store, speaker: Speaker) {
     @Suppress("UNUSED_EXPRESSION") store.version
     val palette = palette(store.theme == "dark", store.accent)
     var view by remember { mutableStateOf("home") }
-    var studyFilter by remember { mutableStateOf("ALL") }
+    // Study defaults to the user's level once personalization is set.
+    var studyFilter by remember {
+        mutableStateOf(store.userLevel.ifEmpty { "ALL" })
+    }
     var sheetWord by remember { mutableStateOf<Word?>(null) }
+    var showPlacement by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    // Keep the daily reminder alarm in step with saved settings.
+    LaunchedEffect(Unit) {
+        if (store.onboarded) Reminders.rescheduleFromPrefs(context)
+    }
     val speak: (String, Float) -> Unit = { text, rate -> speaker.speak(text, rate) }
 
     CompositionLocalProvider(LocalPalette provides palette) {
         val p = palette
         Box(Modifier.fillMaxSize().background(p.bg)) {
             GridBackground(p)
+            if (!store.onboarded) {
+                OnboardingScreen(store) {
+                    studyFilter = store.userLevel.ifEmpty { "ALL" }
+                    view = "home"
+                }
+                ToastOverlay(store)
+                return@CompositionLocalProvider
+            }
+            if (showPlacement) {
+                Column(
+                    Modifier.fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 18.dp, vertical = 20.dp)
+                ) {
+                    PlacementTest(
+                        onComplete = { level, score ->
+                            store.userLevel = level
+                            store.touch()
+                            studyFilter = level
+                            showPlacement = false
+                            store.toast = "Level set to $level (score $score/12)"
+                        },
+                        onCancel = { showPlacement = false }
+                    )
+                }
+                ToastOverlay(store)
+                return@CompositionLocalProvider
+            }
             Column(Modifier.fillMaxSize()) {
                 TopBar(store) {
                     store.theme = if (store.theme == "dark") "light" else "dark"
@@ -120,7 +159,7 @@ fun LexiQuestApp(store: Store, speaker: Speaker) {
                         "quiz" -> QuizScreen(store, speak)
                         "bank" -> BankScreen(store) { sheetWord = it }
                         "dict" -> DictionaryScreen(store, speak) { sheetWord = it }
-                        else -> StatsScreen(store)
+                        else -> StatsScreen(store) { showPlacement = true }
                     }
                 }
                 BottomNav(store, view) { view = it }

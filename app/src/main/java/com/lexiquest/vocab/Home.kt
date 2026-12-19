@@ -103,7 +103,7 @@ fun HomeScreen(
                     "Study now", BtnKind.Primary,
                     badge = "${counts.due} due",
                     modifier = Modifier.weight(1.2f)
-                ) { goStudy("ALL") }
+                ) { goStudy(store.userLevel.ifEmpty { "ALL" }) }
                 LqButton("Quick quiz", BtnKind.OutlineLight, modifier = Modifier.weight(1f)) { goQuiz() }
             }
         }
@@ -124,7 +124,75 @@ fun HomeScreen(
             StatMini("${counts.due}", "Due now", Modifier.weight(1f))
         }
 
-        SectionTitle("01", "Word of the day")
+        if (store.userLevel.isNotEmpty()) {
+            SectionTitle("01", "For you")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LevelBadge(store.userLevel)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    listOf(
+                        Words.levelNames[store.userLevel] ?: store.userLevel,
+                        store.userGoal
+                    ).filter { it.isNotEmpty() }.joinToString(" · ").uppercase(),
+                    color = p.muted, fontFamily = Mono, fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                store.recommended(4).forEach { w ->
+                    CardBox(Modifier.fillMaxWidth(), onClick = { openWord(w) }) {
+                        Row(
+                            Modifier.padding(horizontal = 18.dp, vertical = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DashedEmoji(w.emoji, 54.dp, 28)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        w.word, color = p.text, fontSize = 19.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = (-0.4).sp
+                                    )
+                                    Spacer(Modifier.width(9.dp))
+                                    Text(
+                                        when {
+                                            store.isDue(w) -> "DUE"
+                                            store.prog(w) == null -> "NEW"
+                                            else -> "LEARNING"
+                                        },
+                                        color = if (store.isDue(w)) p.warn else p.accent,
+                                        fontFamily = Mono, fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold, letterSpacing = 1.sp
+                                    )
+                                }
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    w.def, color = p.muted, fontSize = 14.sp,
+                                    lineHeight = 20.sp, maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Box(
+                                Modifier.size(40.dp).clip(RoundedCornerShape(6.dp))
+                                    .background(p.ink)
+                                    .clickable { speak(w.word, 1f) },
+                                contentAlignment = Alignment.Center
+                            ) { LqIcon("volume", p.bg, 18.dp) }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            LqButton(
+                "Study ${store.userLevel} words", BtnKind.Ghost, icon = "layers",
+                modifier = Modifier.fillMaxWidth()
+            ) { goStudy(store.userLevel) }
+        }
+
+        SectionTitle(if (store.userLevel.isNotEmpty()) "02" else "01", "Word of the day")
         val wotd = store.wordOfTheDay()
         CardBox(Modifier.fillMaxWidth(), onClick = { openWord(wotd) }) {
             Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -151,7 +219,7 @@ fun HomeScreen(
             }
         }
 
-        SectionTitle("02", "Choose your level")
+        SectionTitle(if (store.userLevel.isNotEmpty()) "03" else "02", "Choose your level")
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Words.levels.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -163,7 +231,7 @@ fun HomeScreen(
             }
         }
 
-        SectionTitle("03", "Achievements")
+        SectionTitle(if (store.userLevel.isNotEmpty()) "04" else "03", "Achievements")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(ACHIEVEMENTS) { a ->
                 AchievementTile(a, a.id in store.achievements)

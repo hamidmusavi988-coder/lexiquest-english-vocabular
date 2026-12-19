@@ -37,13 +37,23 @@ import java.util.Calendar
 import java.util.Locale
 
 @Composable
-fun StatsScreen(store: Store) {
+fun StatsScreen(store: Store, onRetakePlacement: () -> Unit = {}) {
     val p = LocalPalette.current
     @Suppress("UNUSED_EXPRESSION") store.version
     val counts = store.counts()
     val accuracy = if (store.quizAnswered == 0) 0
     else store.quizCorrect * 100 / store.quizAnswered
     var resetArmed by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var reminderPermissionDenied by remember { mutableStateOf(false) }
+    val requestReminderPermission = rememberNotificationPermission { granted ->
+        reminderPermissionDenied = !granted
+    }
+    fun applyReminder() {
+        Reminders.schedule(
+            context, store.reminderEnabled, store.reminderHour, store.reminderMinute
+        )
+    }
 
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
@@ -123,7 +133,107 @@ fun StatsScreen(store: Store) {
             }
         }
 
-        SectionTitle("01", "Appearance")
+        SectionTitle("01", "Personalization")
+        CardBox(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                Column(Modifier.padding(vertical = 16.dp)) {
+                    Text("Your level", color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Study, quizzes, and your home feed start here.",
+                        color = p.muted, fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Words.levels.forEach { lv ->
+                            LqChip(lv, store.userLevel == lv) {
+                                store.userLevel = lv
+                                store.touch()
+                                store.toast = "Level set to $lv"
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    LqButton(
+                        "Retake placement test", BtnKind.Ghost, icon = "target",
+                        modifier = Modifier.fillMaxWidth()
+                    ) { onRetakePlacement() }
+                }
+                Divider()
+                Column(Modifier.padding(vertical = 16.dp)) {
+                    Text("Main goal", color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GOAL_OPTIONS.forEach { (name, _, _) ->
+                            LqChip(name, store.userGoal == name) {
+                                store.userGoal = name
+                                store.touch()
+                            }
+                        }
+                    }
+                }
+                Divider()
+                SettingRow("Daily reminder") {
+                    LqToggle(store.reminderEnabled) { on ->
+                        store.reminderEnabled = on
+                        store.touch()
+                        applyReminder()
+                        if (on) requestReminderPermission()
+                        store.toast = if (on)
+                            "Reminder daily at " +
+                                formatReminderTime(store.reminderHour, store.reminderMinute)
+                        else "Reminder off"
+                    }
+                }
+                if (store.reminderEnabled) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            formatReminderTime(store.reminderHour, store.reminderMinute),
+                            color = p.text, fontFamily = Mono, fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LqChip("-1h", false) {
+                                store.reminderHour = (store.reminderHour + 23) % 24
+                                store.touch(); applyReminder()
+                            }
+                            LqChip("+1h", false) {
+                                store.reminderHour = (store.reminderHour + 1) % 24
+                                store.touch(); applyReminder()
+                            }
+                            LqChip("+15m", false) {
+                                val total = (store.reminderHour * 60 +
+                                    store.reminderMinute + 15) % (24 * 60)
+                                store.reminderHour = total / 60
+                                store.reminderMinute = total % 60
+                                store.touch(); applyReminder()
+                            }
+                        }
+                    }
+                    if (reminderPermissionDenied) {
+                        Text(
+                            "Notifications are off for LexiQuest, so the " +
+                                "reminder can't appear yet. Allow notifications " +
+                                "in your phone Settings to switch it on.",
+                            color = p.warn, fontSize = 13.5.sp, lineHeight = 20.sp,
+                            modifier = Modifier.padding(bottom = 16.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        SectionTitle("02", "Appearance")
         CardBox(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                 SettingRow("Theme") {
@@ -167,7 +277,7 @@ fun StatsScreen(store: Store) {
             }
         }
 
-        SectionTitle("02", "Data")
+        SectionTitle("03", "Data")
         CardBox(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp)) {
                 LqButton(
@@ -190,7 +300,7 @@ fun StatsScreen(store: Store) {
             }
         }
 
-        SectionTitle("03", "Achievements (${store.achievements.size}/${ACHIEVEMENTS.size})")
+        SectionTitle("04", "Achievements (${store.achievements.size}/${ACHIEVEMENTS.size})")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(ACHIEVEMENTS) { a ->
                 AchievementTile(a, a.id in store.achievements)

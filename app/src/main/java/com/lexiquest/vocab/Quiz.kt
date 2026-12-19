@@ -113,7 +113,10 @@ private fun buildQuestions(store: Store, mode: String, level: String): List<Ques
 fun QuizScreen(store: Store, speak: (String, Float) -> Unit) {
     val p = LocalPalette.current
     @Suppress("UNUSED_EXPRESSION") store.version
-    val quiz = remember { QuizState() }
+    // Quiz defaults to the user's level; chips can change it per session.
+    val quiz = remember {
+        QuizState().apply { level = store.userLevel.ifEmpty { "ALL" } }
+    }
     val haptics = LocalHapticFeedback.current
 
     fun start() {

@@ -180,7 +180,7 @@ private fun dayString(offsetDays: Int = 0): String {
 }
 
 class Store(context: Context) {
-    private val prefs = context.getSharedPreferences("lexiquest", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** Bumped on every mutation so Compose re-reads state. */
     var version by mutableIntStateOf(0)
@@ -206,6 +206,14 @@ class Store(context: Context) {
     var bestSpeed = 0
     var totalReviews = 0
     var migrated = false
+
+    /* ── onboarding & personalization ── */
+    var onboarded = false
+    var userLevel = ""          // "" until onboarding/placement sets A1..C2
+    var userGoal = ""           // Travel | Work | School & exams | Everyday life
+    var reminderEnabled = false
+    var reminderHour = 19
+    var reminderMinute = 0
 
     /** Transient UI signals */
     var toast by androidx.compose.runtime.mutableStateOf<String?>(null)
@@ -241,6 +249,12 @@ class Store(context: Context) {
         bestQuiz = o.optInt("bestQuiz", 0)
         bestSpeed = o.optInt("bestSpeed", 0)
         migrated = o.optBoolean("migrated", false)
+        onboarded = o.optBoolean("onboarded", false)
+        userLevel = o.optString("userLevel", "")
+        userGoal = o.optString("userGoal", "")
+        reminderEnabled = o.optBoolean("reminderEnabled", false)
+        reminderHour = o.optInt("reminderHour", 19).coerceIn(0, 23)
+        reminderMinute = o.optInt("reminderMinute", 0).coerceIn(0, 59)
         o.optJSONObject("streak")?.let {
             streakCount = it.optInt("count", 0)
             streakLast = it.optString("last", "")
@@ -303,6 +317,12 @@ class Store(context: Context) {
         o.put("bestQuiz", bestQuiz)
         o.put("bestSpeed", bestSpeed)
         o.put("migrated", migrated)
+        o.put("onboarded", onboarded)
+        o.put("userLevel", userLevel)
+        o.put("userGoal", userGoal)
+        o.put("reminderEnabled", reminderEnabled)
+        o.put("reminderHour", reminderHour)
+        o.put("reminderMinute", reminderMinute)
         o.put("designV2", 1)
         o.put("streak", JSONObject().put("count", streakCount).put("last", streakLast))
         o.put("today", JSONObject().put("date", todayDate).put("reviews", todayReviews))
@@ -405,7 +425,21 @@ class Store(context: Context) {
     fun wordOfTheDay(): Word {
         val cal = Calendar.getInstance()
         val seed = cal.get(Calendar.YEAR) * 372 + cal.get(Calendar.DAY_OF_YEAR)
-        return Words.all[seed % Words.all.size]
+        // Personalized: draw from the user's level when one is set.
+        val pool = if (userLevel in Words.levels) Words.ofLevel(userLevel) else Words.all
+        return pool[seed % pool.size]
+    }
+
+    /** Recommended words for Home: due first, then new, from the user's level. */
+    fun recommended(limit: Int = 4): List<Word> {
+        val pool = if (userLevel in Words.levels) Words.ofLevel(userLevel) else Words.all
+        val due = pool.filter { isDue(it) }
+        val fresh = pool.filter { prog(it) == null }
+        val learning = pool.filter {
+            val p = prog(it)
+            p != null && p.status != "mastered" && !isDue(it)
+        }
+        return (due + fresh + learning).distinctBy { it.word }.take(limit)
     }
 
     /* ── mutations ── */
@@ -520,6 +554,7 @@ class Store(context: Context) {
     }
 
     companion object {
-        private const val KEY = "state-v1"
+        const val PREFS = "lexiquest"
+        const val KEY = "state-v1"
     }
 }
