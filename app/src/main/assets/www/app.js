@@ -2,31 +2,85 @@
 /* LexiQuest — CEFR A1–C2 vocabulary quest. 1,200 words, SRS, quizzes, gamification. */
 const LEVELS = ["A1","A2","B1","B2","C1","C2"];
 const LEVEL_META = {
-  A1:{name:"Beginner",color:"#22c55e",icon:"🌱"},
-  A2:{name:"Elementary",color:"#14b8a6",icon:"🌿"},
-  B1:{name:"Intermediate",color:"#0ea5e9",icon:"🚀"},
-  B2:{name:"Upper-Intermediate",color:"#6366f1",icon:"🔥"},
-  C1:{name:"Advanced",color:"#a855f7",icon:"💎"},
-  C2:{name:"Proficient",color:"#f43f5e",icon:"👑"}
+  A1:{name:"Beginner",color:"#177a45"},
+  A2:{name:"Elementary",color:"#0f7d7e"},
+  B1:{name:"Intermediate",color:"#1d6fc1"},
+  B2:{name:"Upper-Intermediate",color:"#4f46c8"},
+  C1:{name:"Advanced",color:"#7c3fbf"},
+  C2:{name:"Proficient",color:"#d63a2a"}
 };
+
+/* Line icons (stroke style, like the reference design) — no emoji in the UI chrome. */
+const ICON_PATHS = {
+  flame:'<path d="M12 3c1 3-2 4.5-2 7a4.5 4.5 0 0 0 9 0c0-1.5-.5-2.8-1.5-4C16.8 7.6 16 9 15 9.5 14.6 7 13.6 4.8 12 3Z"/><path d="M12 21a6.5 6.5 0 0 1-6.5-6.5c0-2 1-3.7 2.2-5.2C9 11 10 12 11 12.4 10.8 10 11.4 7.6 13 5.6c2.4 1.8 4.5 4.9 4.5 8.9A6.5 6.5 0 0 1 12 21Z"/>',
+  star:'<path d="m12 3 2.7 5.6 6.1.8-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.8L12 3Z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon:'<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/>',
+  volume:'<path d="M11 5 6.5 9H3v6h3.5L11 19V5Z"/><path d="M15 9.5a4 4 0 0 1 0 5M17.5 7a7.5 7.5 0 0 1 0 10"/>',
+  gauge:'<path d="M4 14a8 8 0 1 1 16 0"/><path d="M12 14l4-4"/><path d="M2 20h20"/>',
+  check:'<path d="m4 12.5 5 5L20 6.5"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  trophy:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z"/><path d="M7 6H4a2 2 0 0 0 2 4h1M17 6h3a2 2 0 0 1-2 4h-1"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  award:'<circle cx="12" cy="9" r="6"/><path d="m8.5 14-2 7 5.5-3 5.5 3-2-7"/>',
+  book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4a2 2 0 0 0-2-2H6.5A2.5 2.5 0 0 0 4 4.5v15Z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+  layers:'<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
+  zap:'<path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  headphones:'<path d="M4 15v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/>',
+  pencil:'<path d="M17 3a2.8 2.8 0 1 1 4 4L8 20l-5 1 1-5L17 3Z"/>',
+  keyboard:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/>',
+  shuffle:'<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
+  timer:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>',
+  bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 1 3.5 10.9c-.7.5-1 1.2-1.1 2.1h-4.8c-.1-.9-.4-1.6-1.1-2.1A6 6 0 0 1 12 3Z"/>',
+  sparkles:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/>',
+  arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  rotate:'<path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/>',
+  skip:'<path d="m5 4 10 8-10 8V4Z"/><path d="M19 5v14"/>',
+  eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  sprout:'<path d="M12 21v-8"/><path d="M12 13c0-4 3-7 8-7 0 5-3 8-8 7Z"/><path d="M12 11C12 7.5 9.5 5 5 5c0 4.5 2.5 7 7 6Z"/>',
+  tree:'<path d="M12 22v-7"/><path d="M12 15 6 9h3L5 4h14l-4 5h3l-6 6Z"/>',
+  mountain:'<path d="m3 20 6-11 4 6 3-4 5 9H3Z"/>',
+  rocket:'<path d="M5 15c-1.5 1.2-2 5-2 5s3.8-.5 5-2M14 4c3-2 7-2 7-2s0 4-2 7l-8 8H7v-4l7-9Z"/><circle cx="15" cy="9" r="2"/>',
+  crown:'<path d="m3 8 4.5 4L12 5l4.5 7L21 8l-1.5 10h-15L3 8Z"/>',
+  gem:'<path d="M7 3h10l4 6-9 12L3 9l4-6Z"/><path d="M3 9h18M12 21 8.5 9 12 3l3.5 6L12 21"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
+  heart:'<path d="M12 20.5S4 15.5 4 9.8A4.6 4.6 0 0 1 12 6a4.6 4.6 0 0 1 8 3.8c0 5.7-8 10.7-8 10.7Z"/>',
+  play:'<path d="m6 4 14 8-14 8V4Z"/>',
+  message:'<path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5Z"/>',
+  flag:'<path d="M5 21V4h11l-2.5 4L16 12H5"/>',
+  medal:'<circle cx="12" cy="14" r="5"/><path d="m8.5 10-3-7h4l2.5 4L14.5 3h4l-3 7"/>',
+  compass:'<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/>',
+  shield:'<path d="M12 3 5 5.5v5c0 5 3 8.5 7 10.5 4-2 7-5.5 7-10.5v-5L12 3Z"/>',
+  wand:'<path d="m6 21 12-12M15 4l.6 1.8L17.5 6.5l-1.9.7L15 9l-.6-1.8L12.5 6.5l1.9-.7L15 4ZM20 10l.4 1.1L21.5 11.5l-1.1.4L20 13l-.4-1.1-1.1-.4 1.1-.4L20 10Z"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  graduation:'<path d="m2 9 10-5 10 5-10 5L2 9Z"/><path d="M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5M22 9v5"/>',
+  footprints:'<path d="M7 4c1.7 0 3 2.2 3 5s-1.3 5-3 5-3-2.2-3-5 1.3-5 3-5ZM17 10c1.7 0 3 2.2 3 5s-1.3 5-3 5-3-2.2-3-5 1.3-5 3-5Z"/>',
+  owl:'<circle cx="9" cy="10" r="2.5"/><circle cx="15" cy="10" r="2.5"/><path d="M5 4c-1 5 0 13 7 17 7-4 8-12 7-17-2 1.5-4.5 2-7 2s-5-.5-7-2Z"/>',
+  comet:'<circle cx="15" cy="15" r="4"/><path d="M11 11 3 3M14 8 8 2M8 14 2 8"/>'
+};
+const icon=(name,cls="")=>`<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name]||""}</svg>`;
+
 const RANKS = [
-  [0,"Word Explorer 🧭"],[150,"Vocabulary Scout 🔎"],[400,"Word Warrior ⚔️"],
-  [900,"Lexicon Knight 🛡️"],[1700,"Language Wizard 🧙"],[3000,"Word Master 🏅"],
-  [5000,"Lexical Legend 🌟"],[8000,"Grand Leximancer 👑"]
+  [0,"Word Explorer"],[150,"Vocabulary Scout"],[400,"Word Warrior"],
+  [900,"Lexicon Knight"],[1700,"Language Wizard"],[3000,"Word Master"],
+  [5000,"Lexical Legend"],[8000,"Grand Leximancer"]
 ];
 const ACHIEVEMENTS = [
-  {id:"first",icon:"👣",t:"First Steps",d:"Review 1 word",test:s=>s.totalReviews>=1},
-  {id:"r50",icon:"📚",t:"Bookworm",d:"Review 50 words",test:s=>s.totalReviews>=50},
-  {id:"r250",icon:"🦉",t:"Night Owl",d:"Review 250 words",test:s=>s.totalReviews>=250},
-  {id:"m10",icon:"🌱",t:"Sprouting",d:"Master 10 words",test:(s,c)=>c.mastered>=10},
-  {id:"m50",icon:"🌳",t:"Word Tree",d:"Master 50 words",test:(s,c)=>c.mastered>=50},
-  {id:"m200",icon:"🏔️",t:"Summit",d:"Master 200 words",test:(s,c)=>c.mastered>=200},
-  {id:"streak3",icon:"🔥",t:"On Fire",d:"3-day streak",test:s=>s.streak.count>=3},
-  {id:"streak7",icon:"☄️",t:"Unstoppable",d:"7-day streak",test:s=>s.streak.count>=7},
-  {id:"quiz10",icon:"⚡",t:"Quiz Whiz",d:"Score 10/10 in a quiz",test:s=>s.bestQuiz>=10},
-  {id:"xp1000",icon:"⭐",t:"Star Collector",d:"Earn 1,000 XP",test:s=>s.xp>=1000},
-  {id:"fav25",icon:"💖",t:"Collector",d:"Favorite 25 words",test:(s,c)=>c.favorites>=25},
-  {id:"all",icon:"🌍",t:"Globetrotter",d:"Study every level",test:s=>LEVELS.every(l=>s.levelsTouched[l])}
+  {id:"first",icon:"footprints",t:"First Steps",d:"Review 1 word",test:s=>s.totalReviews>=1},
+  {id:"r50",icon:"book",t:"Bookworm",d:"Review 50 words",test:s=>s.totalReviews>=50},
+  {id:"r250",icon:"owl",t:"Night Owl",d:"Review 250 words",test:s=>s.totalReviews>=250},
+  {id:"m10",icon:"sprout",t:"Sprouting",d:"Master 10 words",test:(s,c)=>c.mastered>=10},
+  {id:"m50",icon:"tree",t:"Word Tree",d:"Master 50 words",test:(s,c)=>c.mastered>=50},
+  {id:"m200",icon:"mountain",t:"Summit",d:"Master 200 words",test:(s,c)=>c.mastered>=200},
+  {id:"streak3",icon:"flame",t:"On Fire",d:"3-day streak",test:s=>s.streak.count>=3},
+  {id:"streak7",icon:"comet",t:"Unstoppable",d:"7-day streak",test:s=>s.streak.count>=7},
+  {id:"quiz10",icon:"zap",t:"Quiz Whiz",d:"Score 10/10 in a quiz",test:s=>s.bestQuiz>=10},
+  {id:"xp1000",icon:"star",t:"Star Collector",d:"Earn 1,000 XP",test:s=>s.xp>=1000},
+  {id:"fav25",icon:"heart",t:"Collector",d:"Favorite 25 words",test:(s,c)=>c.favorites>=25},
+  {id:"all",icon:"globe",t:"Globetrotter",d:"Study every level",test:s=>LEVELS.every(l=>s.levelsTouched[l])}
 ];
 /* words.js provides WORDS_RAW: {A1:[[word,pos,ipa,def,syn,ex1,ex2,emoji,cat],...],...} */
 const WORDS = [];
@@ -43,11 +97,12 @@ const todayStr = (d=new Date()) => d.getFullYear()+"-"+String(d.getMonth()+1).pa
 function defaultState(){return {
   progress:{}, xp:0, totalReviews:0, quizCorrect:0, quizTotal:0, bestQuiz:0, bestSpeed:0,
   streak:{last:"",count:0}, history:{}, levelsTouched:{}, achievements:[],
-  theme:"dark", accent:"indigo", goal:20
+  theme:"light", accent:"indigo", goal:20
 };}
 let S;
 try { S = Object.assign(defaultState(), JSON.parse(localStorage.getItem(KEY) || "{}")); }
 catch(e){ S = defaultState(); }
+if(!S.designV2){ S.theme="light"; S.accent="indigo"; S.designV2=1; save(); }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 function prog(id){ return S.progress[id] || null; }
 function statusOf(w){
@@ -85,7 +140,7 @@ function checkAchievements(){
   for(const a of ACHIEVEMENTS){
     if(!S.achievements.includes(a.id) && a.test(S,c)){
       S.achievements.push(a.id);
-      toast("🏆 Achievement unlocked: "+a.t);
+      toast("Achievement unlocked: "+a.t);
       confetti(70);
     }
   }
@@ -122,7 +177,7 @@ function toast(msg){
 const cvs=$("#confetti"),ctx=cvs.getContext("2d");let parts=[],confettiRaf=null;
 function confetti(n=130){
   cvs.width=innerWidth;cvs.height=innerHeight;
-  const colors=["#6366f1","#14b8a6","#facc15","#f43f5e","#0ea5e9","#a855f7","#22c55e"];
+  const colors=["#f04e36","#ffd21f","#1d9bbf","#16150f","#177a45","#f6f3ea"];
   for(let i=0;i<n;i++)parts.push({x:Math.random()*cvs.width,y:-20-Math.random()*cvs.height*.35,
     w:6+Math.random()*7,h:8+Math.random()*9,vy:2.2+Math.random()*3.4,vx:-1.6+Math.random()*3.2,
     rot:Math.random()*Math.PI,vr:-.12+Math.random()*.24,c:colors[i%colors.length]});
@@ -169,14 +224,14 @@ window.lexiHandleBack=function(){
   return false;
 };
 function refreshPills(){
-  $("#pill-streak").innerHTML="🔥 <b>"+S.streak.count+"</b>";
-  $("#pill-xp").innerHTML="⭐ <b>"+S.xp.toLocaleString()+"</b>";
+  $("#pill-streak").innerHTML=icon("flame","flame")+"<b>"+S.streak.count+"</b>";
+  $("#pill-xp").innerHTML=icon("star","star")+"<b>"+S.xp.toLocaleString()+"</b>";
   $("#nav-due-dot").classList.toggle("hidden",counts().due===0);
 }
 function applyTheme(){
   document.documentElement.dataset.theme=S.theme;
   document.documentElement.dataset.accent=S.accent;
-  $("#theme-btn").textContent=S.theme==="dark"?"☀️":"🌙";
+  $("#theme-btn").innerHTML=icon(S.theme==="dark"?"sun":"moon");
   $$("#theme-seg button").forEach(b=>b.classList.toggle("active",b.dataset.themeVal===S.theme));
   $$("#accent-row .accent-dot").forEach(b=>b.classList.toggle("active",b.dataset.accentVal===S.accent));
   $$("#goal-seg button").forEach(b=>b.classList.toggle("active",+b.dataset.goalVal===S.goal));
@@ -190,8 +245,9 @@ function wordOfDay(){
 }
 function renderHome(){
   const c=counts(),r=rankInfo(),h=new Date().getHours();
-  $("#hero-hi").textContent=(h<12?"☀️ Good morning!":h<18?"🌤️ Good afternoon!":"🌙 Good evening!")+
-    (c.due?(" You have "+c.due+" word"+(c.due>1?"s":"")+" to review."):" All reviews done — learn something new!");
+  $("#hero-hi").textContent=(h<12?"Good morning. ":h<18?"Good afternoon. ":"Good evening. ")+
+    (c.due?("You have "+c.due+" word"+(c.due>1?"s":"")+" due for review — a few minutes is all it takes.")
+          :"All reviews are done. Learn something new, or test yourself with a quiz.");
   $("#hero-rank").textContent=r.name;
   $("#xp-fill").style.width=r.pct+"%";
   $("#xp-label").textContent=S.xp.toLocaleString()+" XP"+(r.next?(" · "+(r.next[0]-S.xp).toLocaleString()+" XP to "+r.next[1]):" · Max rank!");
@@ -212,16 +268,16 @@ function renderHome(){
       <div><span class="pos">${esc(w.pos)}</span> <span class="ipa">${esc(w.ipa)}</span></div>
       <p class="wotd-def">${esc(w.def)}</p>
     </div>
-    <button class="audio-btn main" data-speak="${esc(w.word)}" aria-label="Listen">🔊</button>`;
+    <button class="audio-btn main" data-speak="${esc(w.word)}" aria-label="Listen">${icon("volume")}</button>`;
   $("#wotd").onclick=e=>{ if(!e.target.closest("[data-speak]")) openSheet(w.id); };
   $("#levels").innerHTML=LEVELS.map(lv=>{
     const list=WORDS.filter(w=>w.level===lv),lc=counts(list),pct=Math.round(lc.mastered/lc.total*100);
     return `<div class="card level-card" data-level="${lv}" style="--lv:${LEVEL_META[lv].color}">
-      <div class="level-top"><span class="level-code">${LEVEL_META[lv].icon} ${lv}</span><span class="level-pct">${pct}%</span></div>
+      <div class="level-top"><span class="level-code">${lv}</span><span class="level-pct">${pct}%</span></div>
       <div class="level-name">${LEVEL_META[lv].name}</div>
       <div class="level-sub">${lc.mastered}/${lc.total} mastered · ${lc.learning} learning</div>
       <div class="bar"><i style="width:${pct}%"></i></div>
-      <div class="level-due ${lc.due?"":"none"}">${lc.due?("⏰ "+lc.due+" due for review"):"✨ Nothing due"}</div>
+      <div class="level-due ${lc.due?"":"none"}">${lc.due?(lc.due+" due for review"):"Nothing due"}</div>
     </div>`;
   }).join("");
   $$("#levels .level-card").forEach(card=>card.addEventListener("click",()=>{
@@ -229,7 +285,7 @@ function renderHome(){
   }));
   $("#ach-row").innerHTML=ACHIEVEMENTS.map(a=>{
     const un=S.achievements.includes(a.id);
-    return `<div class="ach ${un?"unlocked":""}"><span class="ic">${a.icon}</span><span class="t">${a.t}</span><span class="d">${a.d}</span></div>`;
+    return `<div class="ach ${un?"unlocked":""}"><span class="ic">${icon(a.icon)}</span><span class="t">${a.t}</span><span class="d">${a.d}</span></div>`;
   }).join("");
   refreshPills();
 }
@@ -254,8 +310,8 @@ function studyPool(filter){
 }
 function renderStudyChips(){
   const c=counts();
-  const chips=[["ALL","🌍 All"],["DUE","⏰ Due ("+c.due+")"],["FAV","⭐ Favorites"],
-    ...LEVELS.map(l=>[l,LEVEL_META[l].icon+" "+l])];
+  const chips=[["ALL","All levels"],["DUE","Due ("+c.due+")"],["FAV","Favorites"],
+    ...LEVELS.map(l=>[l,l])];
   $("#study-chips").innerHTML=chips.map(([v,l])=>
     `<button class="chip ${study.filter===v?"active":""}" data-filter="${v}">${l}</button>`).join("");
   $$("#study-chips .chip").forEach(ch=>ch.addEventListener("click",()=>{
@@ -277,25 +333,25 @@ function cardFront(w){
   const p=prog(w.id);
   return `<div class="flash-top"><span class="badge ${w.level}">${w.level} · ${LEVEL_META[w.level].name}</span>
     <span class="flash-cat">${esc(w.cat)}</span>
-    <button class="fav-btn ${p&&p.fav?"on":""}" data-fav="${w.id}" aria-label="Favorite">${p&&p.fav?"★":"☆"}</button></div>
+    <button class="fav-btn ${p&&p.fav?"on":""}" data-fav="${w.id}" aria-label="Favorite">${icon("star")}</button></div>
     <div class="flash-emoji">${w.emoji}</div>
     <div class="flash-word">${esc(w.word)}</div>
     <div class="flash-meta"><span class="pos">${esc(w.pos)}</span><span class="ipa">${esc(w.ipa)}</span></div>
     <div class="audio-row">
-      <button class="audio-btn main" data-speak="${esc(w.word)}">🔊 Listen</button>
-      <button class="audio-btn" data-speak="${esc(w.word)}" data-rate="0.55">🐢 Slow</button>
+      <button class="audio-btn main" data-speak="${esc(w.word)}">${icon("volume")} Listen</button>
+      <button class="audio-btn" data-speak="${esc(w.word)}" data-rate="0.55">${icon("gauge")} Slow</button>
     </div>
-    <div class="flip-hint">Tap card to reveal meaning 👆</div>`;
+    <div class="flip-hint">Tap card to reveal meaning</div>`;
 }
 function cardBack(w){
   const p=prog(w.id);
   return `<div class="flash-top"><span class="badge ${w.level}">${w.level}</span>
     <span class="flash-cat">${esc(w.word)} · ${esc(w.pos)}</span>
-    <button class="fav-btn ${p&&p.fav?"on":""}" data-fav="${w.id}" aria-label="Favorite">${p&&p.fav?"★":"☆"}</button></div>
+    <button class="fav-btn ${p&&p.fav?"on":""}" data-fav="${w.id}" aria-label="Favorite">${icon("star")}</button></div>
     <p class="flash-def">${esc(w.def)}</p>
     <div class="syn-row">${w.syn.split(",").map(s=>`<span class="syn">≈ ${esc(s.trim())}</span>`).join("")}</div>
-    <div class="examples"><h4>💬 Examples</h4>
-      ${w.ex.map(ex=>`<div class="example"><button class="ex-audio" data-speak="${esc(ex)}" aria-label="Listen to example">🔊</button><span>${highlight(ex,w.word)}</span></div>`).join("")}
+    <div class="examples"><h4>Examples</h4>
+      ${w.ex.map(ex=>`<div class="example"><button class="ex-audio" data-speak="${esc(ex)}" aria-label="Listen to example">${icon("volume")}</button><span>${highlight(ex,w.word)}</span></div>`).join("")}
     </div>`;
 }
 function renderCard(){
@@ -306,20 +362,20 @@ function renderCard(){
   const w=currentWord();
   if(!w){
     if(study.total>0){
-      area.innerHTML=`<div class="card empty-state"><span class="big-ic">🎉</span>
+      area.innerHTML=`<div class="card empty-state"><span class="big-ic">${icon("trophy")}</span>
         <h3>Session complete!</h3>
         <p>You reviewed ${study.done} card${study.done!==1?"s":""} and earned <b>+${study.sessionXP} XP</b>.${study.again?(" "+study.again+" word"+(study.again>1?"s":"")+" will come back soon."):" Perfect recall!"}</p>
-        <button class="btn primary big" id="study-again">🔁 Study 20 more</button>
-        <button class="btn ghost big" data-go="quiz">⚡ Take a quiz</button></div>`;
+        <button class="btn primary big" id="study-again">${icon("rotate")} Study 20 more</button>
+        <button class="btn ghost big" data-go="quiz">${icon("zap")} Take a quiz</button></div>`;
       confetti(160);buzz([30,50,30]);
       $("#study-again").addEventListener("click",()=>startStudy(study.filter));
     }else{
-      const msg=study.filter==="DUE"?"No words are due right now. 🎉 Come back later, or learn new words below.":
-        study.filter==="FAV"?"No favorites yet. Tap ☆ on any card to save it here.":
+      const msg=study.filter==="DUE"?"No words are due right now. Come back later, or learn new words below.":
+        study.filter==="FAV"?"No favorites yet. Tap the star on any card to save it here.":
         "No words here yet.";
-      area.innerHTML=`<div class="card empty-state"><span class="big-ic">🌈</span>
+      area.innerHTML=`<div class="card empty-state"><span class="big-ic">${icon("sparkles")}</span>
         <h3>All caught up!</h3><p>${msg}</p>
-        <button class="btn primary big" id="study-all">🌍 Study all levels</button></div>`;
+        <button class="btn primary big" id="study-all">${icon("globe")} Study all levels</button></div>`;
       $("#study-all").addEventListener("click",()=>{study.filter="ALL";startStudy("ALL");});
     }
     refreshPills();return;
@@ -332,8 +388,8 @@ function renderCard(){
     </div></div>
     <div id="srs-zone">
       <div class="study-tools">
-        <button class="btn ghost" id="skip-btn">⏭️ Skip</button>
-        <button class="btn primary" id="reveal-btn">👀 Show meaning</button>
+        <button class="btn ghost" id="skip-btn">${icon("skip")} Skip</button>
+        <button class="btn accent" id="reveal-btn">${icon("eye")} Show meaning</button>
       </div>
     </div>`;
   const flip=()=>{ if(!study.flipped){study.flipped=true;$("#flash").classList.add("flipped");buzz(12);showSRS(w);} };
@@ -377,7 +433,7 @@ document.addEventListener("click",e=>{
   e.stopPropagation();
   const id=f.dataset.fav,p=prog(id)||{reps:0,lapses:0,interval:0,due:0,fav:false};
   p.fav=!p.fav;S.progress[id]=p;save();buzz(14);
-  toast(p.fav?"⭐ Saved to favorites":"Removed from favorites");
+  toast(p.fav?"Saved to favorites":"Removed from favorites");
   checkAchievements();save();
   if(currentView==="study"&&currentWord()&&currentWord().id===id){
     const flipped=study.flipped;renderCard();
@@ -393,23 +449,23 @@ function openSheet(id){
   $("#sheet").innerHTML=`<div class="sheet-grab"></div>
     <div class="flash-top"><span class="badge ${w.level}">${w.level} · ${LEVEL_META[w.level].name}</span>
       <span class="flash-cat">${esc(w.cat)} · ${st}</span>
-      <button class="fav-btn ${p&&p.fav?"on":""}" data-fav="${w.id}">${p&&p.fav?"★":"☆"}</button></div>
+      <button class="fav-btn ${p&&p.fav?"on":""}" data-fav="${w.id}">${icon("star")}</button></div>
     <div class="flash-emoji">${w.emoji}</div>
     <div class="sheet-word">${esc(w.word)}</div>
     <div class="flash-meta"><span class="pos">${esc(w.pos)}</span><span class="ipa">${esc(w.ipa)}</span></div>
     <div class="audio-row">
-      <button class="audio-btn main" data-speak="${esc(w.word)}">🔊 Listen</button>
-      <button class="audio-btn" data-speak="${esc(w.word)}" data-rate="0.55">🐢 Slow</button>
+      <button class="audio-btn main" data-speak="${esc(w.word)}">${icon("volume")} Listen</button>
+      <button class="audio-btn" data-speak="${esc(w.word)}" data-rate="0.55">${icon("gauge")} Slow</button>
     </div>
     <p class="flash-def" style="text-align:center">${esc(w.def)}</p>
     <div class="syn-row" style="justify-content:center">${w.syn.split(",").map(s=>`<span class="syn">≈ ${esc(s.trim())}</span>`).join("")}</div>
-    <div class="examples"><h4>💬 Examples</h4>
-      ${w.ex.map(ex=>`<div class="example"><button class="ex-audio" data-speak="${esc(ex)}">🔊</button><span>${highlight(ex,w.word)}</span></div>`).join("")}
+    <div class="examples"><h4>Examples</h4>
+      ${w.ex.map(ex=>`<div class="example"><button class="ex-audio" data-speak="${esc(ex)}" aria-label="Listen to example">${icon("volume")}</button><span>${highlight(ex,w.word)}</span></div>`).join("")}
     </div>
-    ${p&&p.reps?`<p class="fineprint" style="text-align:center">Reviewed ${p.reps}× · ${isDue(w)?"due now ⏰":"next review "+new Date(p.due).toLocaleDateString()}</p>`:""}
+    ${p&&p.reps?`<p class="fineprint" style="text-align:center">Reviewed ${p.reps}× · ${isDue(w)?"due now":"next review "+new Date(p.due).toLocaleDateString()}</p>`:""}
     <div class="sheet-actions">
       <button class="btn ghost" id="sheet-close">Close</button>
-      <button class="btn primary" id="sheet-study">🃏 Study ${w.level}</button>
+      <button class="btn primary" id="sheet-study">${icon("layers")} Study ${w.level}</button>
     </div>`;
   $("#sheet-backdrop").classList.remove("hidden");
   $("#sheet-close").addEventListener("click",closeSheet);
@@ -426,12 +482,12 @@ $("#sheet-backdrop").addEventListener("click",e=>{if(e.target.id==="sheet-backdr
 const quiz={active:false,mode:"mix",level:"ALL",qs:[],idx:0,score:0,combo:0,bestCombo:0,
   mistakes:[],answered:false,speed:false,timeLeft:0,timer:null,xp:0};
 const QUIZ_MODES=[
-  ["mix","🎲","Mixed Quest","Meaning, listening, blanks & spelling"],
-  ["meaning","🧠","Meaning Match","Word → correct definition"],
-  ["listening","👂","Listening","Hear it, pick the word"],
-  ["blank","✏️","Fill the Blank","Complete the sentence"],
-  ["spelling","⌨️","Spelling Bee","Type the word you hear"],
-  ["speed","⏱️","Speed Round","60 seconds — as many as you can!"]
+  ["mix","shuffle","Mixed Quest","Meaning, listening, blanks & spelling"],
+  ["meaning","bulb","Meaning Match","Word → correct definition"],
+  ["listening","headphones","Listening","Hear it, pick the word"],
+  ["blank","pencil","Fill the Blank","Complete the sentence"],
+  ["spelling","keyboard","Spelling Bee","Type the word you hear"],
+  ["speed","timer","Speed Round","60 seconds — as many as you can!"]
 ];
 function quizPool(){
   if(quiz.level==="LEARNING"){
@@ -442,16 +498,16 @@ function quizPool(){
 }
 function renderQuizSetup(){
   quiz.active=false;clearInterval(quiz.timer);
-  const levels=[["ALL","🌍 All levels"],["LEARNING","📖 My words"],...LEVELS.map(l=>[l,LEVEL_META[l].icon+" "+l])];
+  const levels=[["ALL","All levels"],["LEARNING","My words"],...LEVELS.map(l=>[l,l])];
   $("#quiz-area").innerHTML=`<div class="card quiz-setup">
-    <h2>⚡ Quiz Quest</h2>
+    <h2>Choose your quest</h2>
     <p>10 questions, instant feedback, combo bonuses. Best score: <b>${S.bestQuiz}/10</b>${S.bestSpeed?(" · Speed best: <b>"+S.bestSpeed+"</b>"):""}</p>
     <div class="chips" id="quiz-levels">${levels.map(([v,l])=>
       `<button class="chip ${quiz.level===v?"active":""}" data-qlevel="${v}">${l}</button>`).join("")}</div>
     <div class="mode-grid">${QUIZ_MODES.map(([v,ic,t,d])=>
       `<button class="mode-card ${quiz.mode===v?"active":""}" data-qmode="${v}">
-        <span class="ic">${ic}</span><b>${t}</b><small>${d}</small></button>`).join("")}</div>
-    <button class="btn primary big wide" id="quiz-start" style="margin-top:0">🚀 Start quiz</button>
+        <span class="ic">${icon(ic)}</span><b>${t}</b><small>${d}</small></button>`).join("")}</div>
+    <button class="btn primary big wide" id="quiz-start" style="margin-top:0">Start quiz ${icon("arrow")}</button>
   </div>`;
   $$("#quiz-levels .chip").forEach(c=>c.addEventListener("click",()=>{quiz.level=c.dataset.qlevel;renderQuizSetup();}));
   $$(".mode-card").forEach(c=>c.addEventListener("click",()=>{quiz.mode=c.dataset.qmode;renderQuizSetup();buzz(10);}));
@@ -481,7 +537,7 @@ function startQuiz(){
     quiz.timer=setInterval(()=>{
       quiz.timeLeft--;
       const t=$("#quiz-timer");
-      if(t){t.textContent="⏱️ "+quiz.timeLeft+"s";t.classList.toggle("low",quiz.timeLeft<=10);}
+      if(t){t.textContent=quiz.timeLeft+"s";t.classList.toggle("low",quiz.timeLeft<=10);}
       if(quiz.timeLeft<=0)finishQuiz();
     },1000);
   }
@@ -489,27 +545,27 @@ function startQuiz(){
 }
 function questionBody(q){
   const w=q.w;
-  if(q.kind==="meaning")return `<div class="q-kind">🧠 What does it mean?</div>
+  if(q.kind==="meaning")return `<div class="q-kind">${icon("bulb")} What does it mean?</div>
     <span class="q-emoji">${w.emoji}</span><div class="q-word">${esc(w.word)}</div>
     <div><span class="badge ${w.level}">${w.level}</span> <span class="pos">${esc(w.pos)}</span> <span class="ipa">${esc(w.ipa)}</span></div>
-    <button class="audio-btn" data-speak="${esc(w.word)}" style="margin-top:12px">🔊 Listen</button>
+    <button class="audio-btn" data-speak="${esc(w.word)}" style="margin-top:14px">${icon("volume")} Listen</button>
     <div class="options">${q.opts.map(o=>`<button class="opt" data-opt="${o.id}">${esc(o.def)}</button>`).join("")}</div>`;
-  if(q.kind==="listening")return `<div class="q-kind">👂 Listen — which word is it?</div>
-    <button class="q-audio" id="q-play">🔊</button>
-    <div><button class="audio-btn" data-speak="${esc(w.word)}" data-rate="0.55">🐢 Slow replay</button></div>
+  if(q.kind==="listening")return `<div class="q-kind">${icon("headphones")} Listen — which word is it?</div>
+    <button class="q-audio" id="q-play" aria-label="Play pronunciation">${icon("volume")}</button>
+    <div><button class="audio-btn" data-speak="${esc(w.word)}" data-rate="0.55">${icon("gauge")} Slow replay</button></div>
     <div class="options">${q.opts.map(o=>`<button class="opt" data-opt="${o.id}">${o.emoji} ${esc(o.word)} <span class="pos">${esc(o.pos)}</span></button>`).join("")}</div>`;
   if(q.kind==="blank"){
     const ex=w.ex[Math.floor(Math.random()*w.ex.length)];
     const blanked=esc(ex).replace(new RegExp("\\b"+w.word.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","i"),
       `<span class="blank">?</span>`);
-    return `<div class="q-kind">✏️ Fill in the blank</div>
+    return `<div class="q-kind">${icon("pencil")} Fill in the blank</div>
       <div class="q-sentence">${blanked}</div>
       <div><span class="badge ${w.level}">${w.level}</span> <span class="pos">${esc(w.pos)}</span></div>
       <div class="options">${q.opts.map(o=>`<button class="opt" data-opt="${o.id}">${o.emoji} ${esc(o.word)}</button>`).join("")}</div>`;
   }
   /* spelling */
-  return `<div class="q-kind">⌨️ Type the word you hear</div>
-    <button class="q-audio" id="q-play">🔊</button>
+  return `<div class="q-kind">${icon("keyboard")} Type the word you hear</div>
+    <button class="q-audio" id="q-play" aria-label="Play pronunciation">${icon("volume")}</button>
     <div><span class="badge ${w.level}">${w.level}</span> <span class="pos">${esc(w.pos)}</span> <span class="ipa">${esc(w.ipa)}</span></div>
     <p style="color:var(--muted)">${esc(w.def)}</p>
     <div class="type-row"><input id="spell-input" type="text" autocomplete="off" autocapitalize="none"
@@ -522,10 +578,10 @@ function renderQuestion(){
   const total=quiz.speed?Math.max(quiz.idx+1,10):quiz.qs.length;
   $("#quiz-area").innerHTML=`
     <div class="quiz-head">
-      <span>${quiz.speed?("⚡ "+quiz.score+" correct"):("Q "+(quiz.idx+1)+"/"+quiz.qs.length)}</span>
+      <span>${quiz.speed?(quiz.score+" correct"):("Q "+(quiz.idx+1)+" / "+quiz.qs.length)}</span>
       <div class="session-track"><div class="session-fill" style="width:${quiz.speed?(60-quiz.timeLeft)/60*100:quiz.idx/quiz.qs.length*100}%"></div></div>
-      ${quiz.combo>=2?`<span class="combo">🔥 ×${quiz.combo}</span>`:""}
-      ${quiz.speed?`<span class="timer" id="quiz-timer">⏱️ ${quiz.timeLeft}s</span>`:`<span>⭐ ${quiz.score}</span>`}
+      ${quiz.combo>=2?`<span class="combo">${icon("flame")} ×${quiz.combo}</span>`:""}
+      ${quiz.speed?`<span class="timer" id="quiz-timer">${quiz.timeLeft}s</span>`:`<span>SCORE ${quiz.score}</span>`}
     </div>
     <div class="card q-card" id="q-card">${questionBody(q)}<div id="q-feedback"></div></div>`;
   const play=$("#q-play");
@@ -567,10 +623,10 @@ function answer(q,correct,el,ev){
   });
   const last=!quiz.speed&&quiz.idx>=quiz.qs.length-1;
   $("#q-feedback").innerHTML=`<div class="feedback ${correct?"ok":"no"}">
-    <b>${correct?("✅ Correct!"+(quiz.combo>=3?" 🔥 Combo ×"+quiz.combo:"")):"❌ Not quite."}</b><br>
+    <span class="fb-head">${icon(correct?"check":"x")}${correct?("Correct."+(quiz.combo>=3?" Combo ×"+quiz.combo+".":"")):"Not quite."}</span>
     ${w.emoji} <b>${esc(w.word)}</b> <span class="ipa">${esc(w.ipa)}</span> — ${esc(w.def)}<br>
     <i>${highlight(w.ex[0],w.word)}</i>
-    <button class="btn primary wide" id="q-next">${quiz.speed?"Next ➡️":last?"See results 🏁":"Next question ➡️"}</button></div>`;
+    <button class="btn primary wide" id="q-next">${quiz.speed?"Next":last?"See results":"Next question"}</button></div>`;
   checkAchievements();save();refreshPills();
   $("#q-next").addEventListener("click",()=>{quiz.idx++;renderQuestion();});
   if(quiz.speed)setTimeout(()=>{if(quiz.active&&quiz.answered){quiz.idx++;renderQuestion();}},correct?650:1500);
@@ -584,18 +640,18 @@ function finishQuiz(){
   else S.bestSpeed=Math.max(S.bestSpeed,quiz.score);
   save();checkAchievements();save();
   const pct=quiz.speed?100:Math.round(quiz.score/quiz.qs.length*100);
-  const trophy=pct>=90?"🏆":pct>=70?"🥇":pct>=50?"🥈":"💪";
+  const trophy=pct>=70?"trophy":pct>=50?"medal":"flag";
   const msg=pct>=90?"Outstanding — near perfect!":pct>=70?"Great job, keep climbing!":
     pct>=50?"Good effort — review the misses below.":"Every master was once a beginner. Study the misses and retry!";
   $("#quiz-area").innerHTML=`<div class="card result">
-    <span class="trophy">${trophy}</span><h2>${quiz.speed?"Time's up!":"Quiz complete!"}</h2>
+    <span class="trophy">${icon(trophy)}</span><h2>${quiz.speed?"Time's up!":"Quiz complete!"}</h2>
     <div class="score">${quiz.speed?quiz.score:quiz.score+" / "+quiz.qs.length}</div>
-    <p>${msg}<br>⭐ +${quiz.xp} XP earned${quiz.bestCombo>=3?(" · 🔥 best combo ×"+quiz.bestCombo):""}</p>
-    ${quiz.mistakes.length?`<div class="mistakes"><h4>📖 Words to review (added to your due list)</h4>
+    <p>${msg}<br>+${quiz.xp} XP earned${quiz.bestCombo>=3?(" · best combo ×"+quiz.bestCombo):""}</p>
+    ${quiz.mistakes.length?`<div class="mistakes"><h4>Words to review — added to your due list</h4>
       ${[...new Map(quiz.mistakes.map(w=>[w.id,w])).values()].map(w=>
         `<div class="mistake"><b>${w.emoji} ${esc(w.word)} <span class="badge ${w.level}">${w.level}</span></b><span>${esc(w.def)}</span></div>`).join("")}
-      </div>`:`<p>🎯 Flawless — no mistakes!</p>`}
-    <button class="btn primary big wide" id="quiz-again">🔁 Play again</button>
+      </div>`:`<p>Flawless — no mistakes.</p>`}
+    <button class="btn primary big wide" id="quiz-again">${icon("rotate")} Play again</button>
     <button class="btn ghost big wide" id="quiz-change">Change mode / level</button>
   </div>`;
   if(pct>=70)confetti(180);
@@ -608,14 +664,13 @@ function finishQuiz(){
 const bank={level:"ALL",status:"ALL",favOnly:false,query:"",shown:80};
 function renderBank(reset=true){
   if(reset)bank.shown=80;
-  $("#bank-levels").innerHTML=[["ALL","🌍 All"],...LEVELS.map(l=>[l,LEVEL_META[l].icon+" "+l])]
+  $("#bank-levels").innerHTML=[["ALL","All"],...LEVELS.map(l=>[l,l])]
     .map(([v,l])=>`<button class="chip ${bank.level===v?"active":""}" data-blevel="${v}">${l}</button>`).join("");
-  $("#bank-status").innerHTML=[["ALL","All"],["new","⚪ New"],["learning","🟡 Learning"],["mastered","🟢 Mastered"],["due","⏰ Due"]]
+  $("#bank-status").innerHTML=[["ALL","All"],["new","New"],["learning","Learning"],["mastered","Mastered"],["due","Due"]]
     .map(([v,l])=>`<button class="chip ${bank.status===v?"active":""}" data-bstatus="${v}">${l}</button>`).join("");
   $$("#bank-levels .chip").forEach(c=>c.addEventListener("click",()=>{bank.level=c.dataset.blevel;renderBank();}));
   $$("#bank-status .chip").forEach(c=>c.addEventListener("click",()=>{bank.status=c.dataset.bstatus;renderBank();}));
   $("#bank-fav").classList.toggle("on",bank.favOnly);
-  $("#bank-fav").textContent=bank.favOnly?"★":"☆";
   const q=bank.query.trim().toLowerCase();
   let list=WORDS.filter(w=>
     (bank.level==="ALL"||w.level===bank.level)&&
@@ -632,12 +687,12 @@ function renderBank(reset=true){
       <span class="word-emoji">${w.emoji}</span>
       <span class="word-main">
         <span class="word-line">${esc(w.word)} <span class="badge ${w.level}">${w.level}</span>
-        ${p&&p.fav?'<span style="color:var(--gold)">★</span>':""}</span>
+        ${p&&p.fav?`<span class="fav-star">${icon("star")}</span>`:""}</span>
         <span class="word-def">${esc(w.pos)} · ${esc(w.ipa)} — ${esc(w.def)}</span>
       </span>
       <span class="status-dot ${statusOf(w)}" title="${statusOf(w)}"></span>
     </button>`;
-  }).join("")||`<div class="card empty-state"><span class="big-ic">🔭</span><h3>No words found</h3>
+  }).join("")||`<div class="card empty-state"><span class="big-ic">${icon("search")}</span><h3>No words found</h3>
     <p>Try a different search or clear the filters.</p></div>`;
   $$("#bank-list .word-row").forEach(r=>r.addEventListener("click",()=>openSheet(r.dataset.word)));
   const more=$("#bank-more");
@@ -659,12 +714,12 @@ function renderStats(){
   const maxDay=Math.max(1,...days.map(d=>d.n));
   $("#stats-area").innerHTML=`
     <div class="stats-grid">
-      <div class="card stat-card"><span class="n">⭐ ${S.xp.toLocaleString()}</span><span class="l">XP · ${esc(r.name)}</span></div>
-      <div class="card stat-card"><span class="n">🔥 ${S.streak.count}</span><span class="l">Day streak</span></div>
-      <div class="card stat-card"><span class="n">🟢 ${c.mastered}</span><span class="l">Mastered of ${WORDS.length.toLocaleString()}</span></div>
-      <div class="card stat-card"><span class="n">🟡 ${c.learning}</span><span class="l">Learning · ${c.due} due</span></div>
-      <div class="card stat-card"><span class="n">🃏 ${S.totalReviews.toLocaleString()}</span><span class="l">Total reviews</span></div>
-      <div class="card stat-card"><span class="n">⚡ ${acc}%</span><span class="l">Quiz accuracy (${S.quizCorrect}/${S.quizTotal})</span></div>
+      <div class="card stat-card"><span class="ic">${icon("star")}</span><span class="n">${S.xp.toLocaleString()}</span><span class="l">XP · ${esc(r.name)}</span></div>
+      <div class="card stat-card"><span class="ic">${icon("flame")}</span><span class="n">${S.streak.count}</span><span class="l">Day streak</span></div>
+      <div class="card stat-card"><span class="ic">${icon("check")}</span><span class="n">${c.mastered}</span><span class="l">Mastered of ${WORDS.length.toLocaleString()}</span></div>
+      <div class="card stat-card"><span class="ic">${icon("clock")}</span><span class="n">${c.learning}</span><span class="l">Learning · ${c.due} due</span></div>
+      <div class="card stat-card"><span class="ic">${icon("layers")}</span><span class="n">${S.totalReviews.toLocaleString()}</span><span class="l">Total reviews</span></div>
+      <div class="card stat-card"><span class="ic">${icon("zap")}</span><span class="n">${acc}%</span><span class="l">Quiz accuracy (${S.quizCorrect}/${S.quizTotal})</span></div>
     </div>
     <div class="card level-bars">
       ${LEVELS.map(lv=>{
@@ -674,28 +729,28 @@ function renderStats(){
           <small>${lc.mastered}/${lc.total} · ${pct}%</small></div>`;
       }).join("")}
     </div>
-    <div class="card week"><b>📅 Reviews — last 7 days</b>
+    <div class="card week"><b class="title">Reviews — last 7 days</b>
       <div class="week-bars">${days.map(d=>`<div class="week-col"><b>${d.n||""}</b>
         <div class="week-bar" style="height:${Math.max(5,d.n/maxDay*72)}px"></div><small>${d.label}</small></div>`).join("")}
       </div>
     </div>
-    <h2 class="section-title">🏆 Achievements (${S.achievements.length}/${ACHIEVEMENTS.length})</h2>
+    <h2 class="section-title"><span class="section-no">03</span> Achievements (${S.achievements.length}/${ACHIEVEMENTS.length})</h2>
     <div class="ach-row">${ACHIEVEMENTS.map(a=>{
       const un=S.achievements.includes(a.id);
-      return `<div class="ach ${un?"unlocked":""}"><span class="ic">${a.icon}</span><span class="t">${a.t}</span><span class="d">${a.d}</span></div>`;
+      return `<div class="ach ${un?"unlocked":""}"><span class="ic">${icon(a.icon)}</span><span class="t">${a.t}</span><span class="d">${a.d}</span></div>`;
     }).join("")}</div>`;
 }
 $$("#theme-seg button").forEach(b=>b.addEventListener("click",()=>{S.theme=b.dataset.themeVal;save();applyTheme();}));
 $$("#accent-row .accent-dot").forEach(b=>b.addEventListener("click",()=>{S.accent=b.dataset.accentVal;save();applyTheme();buzz(10);}));
-$$("#goal-seg button").forEach(b=>b.addEventListener("click",()=>{S.goal=+b.dataset.goalVal;save();applyTheme();toast("🎯 Daily goal: "+S.goal+" reviews");}));
+$$("#goal-seg button").forEach(b=>b.addEventListener("click",()=>{S.goal=+b.dataset.goalVal;save();applyTheme();toast("Daily goal: "+S.goal+" reviews");}));
 let resetArmed=false;
 $("#reset-btn").addEventListener("click",()=>{
-  if(!resetArmed){resetArmed=true;$("#reset-btn").textContent="⚠️ Tap again to erase EVERYTHING";
+  if(!resetArmed){resetArmed=true;$("#reset-btn").textContent="Tap again to erase everything";
     setTimeout(()=>{resetArmed=false;$("#reset-btn").textContent="Reset all progress";},3500);return;}
   const theme=S.theme,accent=S.accent;
   S=defaultState();S.theme=theme;S.accent=accent;save();
   study.queue=[];resetArmed=false;$("#reset-btn").textContent="Reset all progress";
-  applyTheme();renderStats();refreshPills();toast("Progress reset. Fresh quest! 🌱");
+  applyTheme();renderStats();refreshPills();toast("Progress reset. Fresh quest.");
 });
 
 /* ── Init ── */
