@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+
+// Permanent signing key (CI provides it via GitHub secrets) so every
+// build has the same signature and updates install over the old app.
+val keystorePath: String? = System.getenv("KEYSTORE_PATH")
+
 android {
     namespace = "com.lexiquest.vocab"
     compileSdk = 35
@@ -12,8 +17,20 @@ android {
         applicationId = "com.lexiquest.vocab"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "2.2.0"
+        versionCode = 6
+        versionName = "2.2.1"
+    }
+
+    signingConfigs {
+        if (keystorePath != null) {
+            create("permanent") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = "lexiquest"
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+                storeType = "PKCS12"
+            }
+        }
     }
 
     buildTypes {
@@ -26,6 +43,9 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            if (keystorePath != null) {
+                signingConfig = signingConfigs.getByName("permanent")
+            }
         }
     }
 
