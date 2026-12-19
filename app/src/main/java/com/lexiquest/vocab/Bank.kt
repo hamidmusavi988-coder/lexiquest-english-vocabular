@@ -65,7 +65,7 @@ fun BankScreen(store: Store, openWord: (Word) -> Unit) {
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 24.dp)
     ) {
-        Eyebrow("book", "WORD BANK · 1,200 WORDS")
+        Eyebrow("book", "WORD BANK · 6,000 WORDS")
         Spacer(Modifier.height(16.dp))
         DisplayTitle("Every word.", "One place.", small = true)
         Spacer(Modifier.height(22.dp))
