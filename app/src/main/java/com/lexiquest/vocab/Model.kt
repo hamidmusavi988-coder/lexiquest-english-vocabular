@@ -1,0 +1,393 @@
+package com.lexiquest.vocab
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import kotlin.math.max
+
+/* ───────────────────────── Vocabulary data ───────────────────────── */
+
+data class Word(
+    val word: String,
+    val level: String,
+    val pos: String,
+    val ipa: String,
+    val def: String,
+    val syn: List<String>,
+    val ex: List<String>,
+    val emoji: String,
+    val cat: String
+)
+
+object Words {
+    var all: List<Word> = emptyList()
+        private set
+    val byWord: MutableMap<String, Word> = mutableMapOf()
+    val levels = listOf("A1", "A2", "B1", "B2", "C1", "C2")
+    val levelNames = mapOf(
+        "A1" to "Beginner", "A2" to "Elementary", "B1" to "Intermediate",
+        "B2" to "Upper-Intermediate", "C1" to "Advanced", "C2" to "Proficient"
+    )
+
+    fun load(context: Context) {
+        if (all.isNotEmpty()) return
+        val text = context.assets.open("words.json").bufferedReader(Charsets.UTF_8).readText()
+        val root = JSONObject(text)
+        val out = ArrayList<Word>(1300)
+        for (lv in levels) {
+            val arr = root.optJSONArray(lv) ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val e = arr.getJSONArray(i)
+                val syn = e.optString(4).split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                val w = Word(
+                    word = e.getString(0), level = lv, pos = e.getString(1),
+                    ipa = e.getString(2), def = e.getString(3), syn = syn,
+                    ex = listOf(e.getString(5), e.getString(6)),
+                    emoji = e.getString(7), cat = e.getString(8)
+                )
+                out.add(w)
+                byWord[w.word] = w
+            }
+        }
+        all = out
+    }
+
+    fun ofLevel(level: String): List<Word> = all.filter { it.level == level }
+}
+
+/* ───────────────────────── Ranks & achievements ───────────────────────── */
+
+val RANKS = listOf(
+    0 to "Word Explorer", 200 to "Vocabulary Scout", 600 to "Word Warrior",
+    1500 to "Lexicon Knight", 3500 to "Language Wizard", 7000 to "Word Master",
+    12000 to "Lexical Legend", 20000 to "Grand Leximancer"
+)
+
+data class Achievement(
+    val id: String, val icon: String, val title: String, val desc: String,
+    val test: (Store) -> Boolean
+)
+
+val ACHIEVEMENTS = listOf(
+    Achievement("first", "footprints", "First Steps", "Review your first word") { it.totalReviews >= 1 },
+    Achievement("fifty", "book", "Bookworm", "Review 50 words") { it.totalReviews >= 50 },
+    Achievement("fivehundred", "owl", "Night Owl", "Review 500 words") { it.totalReviews >= 500 },
+    Achievement("master10", "sprout", "Sprout", "Master 10 words") { it.counts().mastered >= 10 },
+    Achievement("master100", "tree", "Word Tree", "Master 100 words") { it.counts().mastered >= 100 },
+    Achievement("master500", "mountain", "Summit", "Master 500 words") { it.counts().mastered >= 500 },
+    Achievement("streak3", "flame", "On Fire", "3-day streak") { it.streakCount >= 3 },
+    Achievement("streak7", "comet", "Comet", "7-day streak") { it.streakCount >= 7 },
+    Achievement("quiz10", "zap", "Quiz Whiz", "Answer 10 quiz questions") { it.quizAnswered >= 10 },
+    Achievement("perfect", "star", "Perfectionist", "Score 100% on a quiz") { it.bestQuiz >= 100 },
+    Achievement("fav10", "heart", "Collector", "Favorite 10 words") { it.counts().favorites >= 10 },
+    Achievement("allLevels", "globe", "Globetrotter", "Study every level") { s ->
+        Words.levels.all { lv -> Words.ofLevel(lv).any { s.prog(it) != null } }
+    }
+)
+
+/* ───────────────────────── Progress store ───────────────────────── */
+
+data class Prog(
+    var status: String = "learning",   // learning | mastered
+    var due: Long = 0L,
+    var interval: Int = 0,
+    var reps: Int = 0,
+    var fav: Boolean = false,
+    var last: Long = 0L
+)
+
+data class Counts(
+    val total: Int, val newCount: Int, val learning: Int,
+    val mastered: Int, val due: Int, val favorites: Int
+)
+
+private fun dayString(offsetDays: Int = 0): String {
+    val cal = Calendar.getInstance()
+    cal.add(Calendar.DAY_OF_YEAR, offsetDays)
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+}
+
+class Store(context: Context) {
+    private val prefs = context.getSharedPreferences("lexiquest", Context.MODE_PRIVATE)
+
+    /** Bumped on every mutation so Compose re-reads state. */
+    var version by mutableIntStateOf(0)
+        private set
+
+    var xp = 0
+    val progress = mutableMapOf<String, Prog>()
+    var streakCount = 0
+    var streakLast = ""
+    var todayDate = dayString()
+    var todayReviews = 0
+    val history = mutableMapOf<String, Int>()
+    val achievements = mutableSetOf<String>()
+    var theme = "light"
+    var accent = "indigo"
+    var goal = 20
+    var quizAnswered = 0
+    var quizCorrect = 0
+    var bestQuiz = 0
+    var bestSpeed = 0
+    var totalReviews = 0
+    var migrated = false
+
+    /** Transient UI signals */
+    var toast by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var confettiTick by mutableIntStateOf(0)
+
+    val isFresh: Boolean get() = prefs.getString(KEY, null) == null
+
+    init {
+        prefs.getString(KEY, null)?.let { runCatching { loadFromJson(it) } }
+        rolloverDay()
+    }
+
+    private fun rolloverDay() {
+        val today = dayString()
+        if (todayDate != today) {
+            todayDate = today
+            todayReviews = 0
+        }
+        if (streakLast != today && streakLast != dayString(-1)) {
+            if (streakLast.isNotEmpty()) streakCount = 0
+        }
+    }
+
+    fun loadFromJson(json: String) {
+        val o = JSONObject(json)
+        xp = o.optInt("xp", 0)
+        totalReviews = o.optInt("totalReviews", 0)
+        theme = o.optString("theme", "light")
+        accent = o.optString("accent", "indigo")
+        goal = o.optInt("goal", 20)
+        quizAnswered = o.optInt("quizAnswered", 0)
+        quizCorrect = o.optInt("quizCorrect", 0)
+        bestQuiz = o.optInt("bestQuiz", 0)
+        bestSpeed = o.optInt("bestSpeed", 0)
+        migrated = o.optBoolean("migrated", false)
+        o.optJSONObject("streak")?.let {
+            streakCount = it.optInt("count", 0)
+            streakLast = it.optString("last", "")
+        }
+        o.optJSONObject("today")?.let {
+            todayDate = it.optString("date", dayString())
+            todayReviews = it.optInt("reviews", 0)
+        }
+        o.optJSONObject("history")?.let { h ->
+            for (k in h.keys()) history[k] = h.optInt(k, 0)
+        }
+        o.optJSONArray("achievements")?.let { a ->
+            for (i in 0 until a.length()) achievements.add(a.optString(i))
+        }
+        progress.clear()
+        o.optJSONObject("progress")?.let { p ->
+            for (k in p.keys()) {
+                val v = p.optJSONObject(k) ?: continue
+                progress[k] = Prog(
+                    status = v.optString("status", "learning"),
+                    due = v.optLong("due", 0L),
+                    interval = v.optInt("interval", 0),
+                    reps = v.optInt("reps", 0),
+                    fav = v.optBoolean("fav", false),
+                    last = v.optLong("last", 0L)
+                )
+            }
+        }
+        rolloverDay()
+    }
+
+    private fun toJson(): String {
+        val o = JSONObject()
+        o.put("xp", xp)
+        o.put("totalReviews", totalReviews)
+        o.put("theme", theme)
+        o.put("accent", accent)
+        o.put("goal", goal)
+        o.put("quizAnswered", quizAnswered)
+        o.put("quizCorrect", quizCorrect)
+        o.put("bestQuiz", bestQuiz)
+        o.put("bestSpeed", bestSpeed)
+        o.put("migrated", migrated)
+        o.put("designV2", 1)
+        o.put("streak", JSONObject().put("count", streakCount).put("last", streakLast))
+        o.put("today", JSONObject().put("date", todayDate).put("reviews", todayReviews))
+        val h = JSONObject()
+        for ((k, v) in history) h.put(k, v)
+        o.put("history", h)
+        o.put("achievements", JSONArray(achievements.toList()))
+        val p = JSONObject()
+        for ((k, v) in progress) {
+            p.put(
+                k, JSONObject()
+                    .put("status", v.status).put("due", v.due)
+                    .put("interval", v.interval).put("reps", v.reps)
+                    .put("fav", v.fav).put("last", v.last)
+            )
+        }
+        o.put("progress", p)
+        return o.toString()
+    }
+
+    fun save() {
+        prefs.edit().putString(KEY, toJson()).apply()
+    }
+
+    fun touch() {
+        save()
+        version++
+    }
+
+    /* ── queries ── */
+    fun prog(w: Word): Prog? = progress[w.word]
+    fun status(w: Word): String = prog(w)?.status ?: "new"
+    fun isDue(w: Word): Boolean {
+        val p = prog(w) ?: return false
+        return p.due <= System.currentTimeMillis()
+    }
+
+    fun counts(): Counts {
+        var newC = 0; var learning = 0; var mastered = 0; var due = 0; var fav = 0
+        val now = System.currentTimeMillis()
+        for (w in Words.all) {
+            val p = progress[w.word]
+            if (p == null) newC++
+            else {
+                if (p.status == "mastered") mastered++ else learning++
+                if (p.due <= now) due++
+                if (p.fav) fav++
+            }
+        }
+        return Counts(Words.all.size, newC, learning, mastered, due, fav)
+    }
+
+    fun levelCounts(level: String): Counts {
+        var newC = 0; var learning = 0; var mastered = 0; var due = 0; var fav = 0
+        val now = System.currentTimeMillis()
+        val words = Words.ofLevel(level)
+        for (w in words) {
+            val p = progress[w.word]
+            if (p == null) newC++
+            else {
+                if (p.status == "mastered") mastered++ else learning++
+                if (p.due <= now) due++
+                if (p.fav) fav++
+            }
+        }
+        return Counts(words.size, newC, learning, mastered, due, fav)
+    }
+
+    fun rank(): Pair<String, Int?> {
+        var current = RANKS[0]
+        var next: Int? = null
+        for (i in RANKS.indices) {
+            if (xp >= RANKS[i].first) {
+                current = RANKS[i]
+                next = RANKS.getOrNull(i + 1)?.first
+            }
+        }
+        return current.second to next
+    }
+
+    fun rankProgress(): Float {
+        val (_, next) = rank()
+        if (next == null) return 1f
+        var floor = 0
+        for ((need, _) in RANKS) if (xp >= need) floor = need
+        return ((xp - floor).toFloat() / max(1, next - floor)).coerceIn(0f, 1f)
+    }
+
+    fun wordOfTheDay(): Word {
+        val cal = Calendar.getInstance()
+        val seed = cal.get(Calendar.YEAR) * 372 + cal.get(Calendar.DAY_OF_YEAR)
+        return Words.all[seed % Words.all.size]
+    }
+
+    /* ── mutations ── */
+    fun addXp(n: Int) {
+        xp += n
+    }
+
+    fun recordReview() {
+        rolloverDay()
+        totalReviews++
+        todayReviews++
+        history[todayDate] = (history[todayDate] ?: 0) + 1
+        if (streakLast != todayDate) {
+            streakCount = if (streakLast == dayString(-1)) streakCount + 1 else 1
+            streakLast = todayDate
+        }
+    }
+
+    /** grade: again | hard | good | easy → XP gained */
+    fun rate(w: Word, grade: String): Int {
+        val now = System.currentTimeMillis()
+        val day = 86_400_000L
+        val p = progress.getOrPut(w.word) { Prog() }
+        p.reps++
+        p.last = now
+        val gained = when (grade) {
+            "again" -> { p.interval = 0; p.due = now + 10 * 60_000L; p.status = "learning"; 2 }
+            "hard" -> { p.interval = 1; p.due = now + day; p.status = "learning"; 6 }
+            "good" -> {
+                p.interval = 3; p.due = now + 3 * day
+                if (p.reps >= 3) p.status = "mastered"
+                10
+            }
+            else -> { // easy
+                p.interval = 7; p.due = now + 7 * day; p.status = "mastered"; 12
+            }
+        }
+        addXp(gained)
+        recordReview()
+        checkAchievements()
+        touch()
+        return gained
+    }
+
+    fun markQuizMiss(w: Word) {
+        val p = progress.getOrPut(w.word) { Prog() }
+        if (p.status != "mastered") p.status = "learning"
+        p.due = System.currentTimeMillis() + 10 * 60_000L
+    }
+
+    fun toggleFav(w: Word): Boolean {
+        val p = progress.getOrPut(w.word) { Prog() }
+        p.fav = !p.fav
+        checkAchievements()
+        touch()
+        return p.fav
+    }
+
+    fun checkAchievements() {
+        for (a in ACHIEVEMENTS) {
+            if (a.id !in achievements && runCatching { a.test(this) }.getOrDefault(false)) {
+                achievements.add(a.id)
+                toast = "Achievement unlocked: ${a.title}"
+                confettiTick++
+            }
+        }
+    }
+
+    fun resetAll() {
+        val keepTheme = theme
+        val keepAccent = accent
+        val keepGoal = goal
+        xp = 0; progress.clear(); streakCount = 0; streakLast = ""
+        todayReviews = 0; history.clear(); achievements.clear()
+        quizAnswered = 0; quizCorrect = 0; bestQuiz = 0; bestSpeed = 0
+        totalReviews = 0
+        theme = keepTheme; accent = keepAccent; goal = keepGoal
+        touch()
+    }
+
+    companion object {
+        private const val KEY = "state-v1"
+    }
+}
