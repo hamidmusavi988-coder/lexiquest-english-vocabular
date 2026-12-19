@@ -65,7 +65,7 @@ fun BankScreen(store: Store, openWord: (Word) -> Unit) {
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 24.dp)
     ) {
-        Eyebrow("book", "WORD BANK · 6,000 WORDS")
+        Eyebrow("book", "WORD BANK · 18,000 WORDS")
         Spacer(Modifier.height(16.dp))
         DisplayTitle("Every word.", "One place.", small = true)
         Spacer(Modifier.height(22.dp))
@@ -208,7 +208,8 @@ fun WordDetail(
     word: Word,
     speak: (String, Float) -> Unit,
     studyLevel: (String) -> Unit,
-    close: () -> Unit
+    close: () -> Unit,
+    openWord: ((Word) -> Unit)? = null
 ) {
     val p = LocalPalette.current
     @Suppress("UNUSED_EXPRESSION") store.version
@@ -274,12 +275,24 @@ fun WordDetail(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 word.syn.forEach { s ->
-                    Box(
-                        Modifier.clip(RoundedCornerShape(999.dp))
-                            .border(1.dp, p.border, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 13.dp, vertical = 5.dp)
-                    ) {
-                        Text(s, color = p.muted, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    val target = Words.byWord[s.lowercase()]
+                        ?: Words.byWord[s.replaceFirstChar { it.uppercase() }]
+                    val jumpable = target != null && openWord != null && target.word != word.word
+                    var chipModifier = Modifier.clip(RoundedCornerShape(999.dp))
+                        .border(
+                            1.dp,
+                            if (jumpable) p.accent else p.border,
+                            RoundedCornerShape(999.dp)
+                        )
+                    if (jumpable) {
+                        chipModifier = chipModifier.clickable { openWord!!(target!!) }
+                    }
+                    Box(chipModifier.padding(horizontal = 13.dp, vertical = 5.dp)) {
+                        Text(
+                            s,
+                            color = if (jumpable) p.accent else p.muted,
+                            fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
@@ -307,8 +320,23 @@ fun WordDetail(
             fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
         )
         Spacer(Modifier.height(18.dp))
+        LqButton(
+            when {
+                prog == null -> "Add to study"
+                store.isDue(word) -> "In study · due now"
+                prog.status == "mastered" -> "Review again"
+                else -> "Study sooner · make due"
+            },
+            BtnKind.Primary,
+            icon = if (prog == null) "plus" else "layers",
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            store.addToStudy(word)
+            store.toast = "Added to study — due now"
+        }
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LqButton("Study ${word.level}", BtnKind.Primary, icon = "layers", modifier = Modifier.weight(1f)) {
+            LqButton("Study ${word.level}", BtnKind.Ghost, icon = "layers", modifier = Modifier.weight(1f)) {
                 close()
                 studyLevel(word.level)
             }
