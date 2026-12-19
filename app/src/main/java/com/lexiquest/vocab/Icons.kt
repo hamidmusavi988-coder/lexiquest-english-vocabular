@@ -65,7 +65,9 @@ private val ICON_PATHS: Map<String, String> = mapOf(
     "owl" to "M9 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Zm6 0a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5ZM5 4c-1 5 0 13 7 17 7-4 8-12 7-17-2 1.5-4.5 2-7 2s-5-.5-7-2Z",
     "comet" to "M15 11a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM11 11 3 3M14 8 8 2M8 14 2 8",
     "home" to "m3 10.5 9-7.5 9 7.5M5 9.5V21h14V9.5M9.5 21v-6h5v6",
-    "scan" to "M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"
+    "scan" to "M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2",
+    "dict" to "M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2Zm0 0v14",
+    "plus" to "M12 5v14M5 12h14"
 )
 
 private val iconCache = mutableMapOf<String, ImageVector>()
