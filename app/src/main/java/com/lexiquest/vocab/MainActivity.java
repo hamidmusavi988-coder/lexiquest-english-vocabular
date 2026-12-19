@@ -34,8 +34,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         Window window = getWindow();
-        window.setStatusBarColor(0xFF14102E);
-        window.setNavigationBarColor(0xFF14102E);
+        window.setStatusBarColor(0xFFF6F3EA);
+        window.setNavigationBarColor(0xFF171713);
 
         tts = new TextToSpeech(this, status -> {
             if (status == TextToSpeech.SUCCESS) {
@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
         });
 
         webView = new WebView(this);
-        webView.setBackgroundColor(0xFF14102E);
+        webView.setBackgroundColor(0xFFF6F3EA);
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);          // localStorage: SRS progress, XP, streak
