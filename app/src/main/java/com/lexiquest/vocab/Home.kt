@@ -1,5 +1,7 @@
 package com.lexiquest.vocab
 
+import android.app.Activity
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,9 +24,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -45,6 +49,8 @@ fun HomeScreen(
 ) {
     val p = LocalPalette.current
     @Suppress("UNUSED_EXPRESSION") store.version
+    val activity = LocalContext.current as? Activity
+    LaunchedEffect(Unit) { activity?.let { AdsManager.ensureLoaded(it) } }
     val counts = store.counts()
     val (rankName, nextRank) = store.rank()
     val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -122,6 +128,68 @@ fun HomeScreen(
             StatMini("${counts.learning}", "Learning", Modifier.weight(1f))
             StatDivider()
             StatMini("${counts.due}", "Due now", Modifier.weight(1f))
+        }
+
+        Spacer(Modifier.height(14.dp))
+        /* Bonus XP rewarded ad (optional, user-initiated) */
+        val rewardedLeft = store.rewardedLeft()
+        CardBox(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.padding(horizontal = 18.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(46.dp).clip(RoundedCornerShape(6.dp))
+                        .background(Yellow),
+                    contentAlignment = Alignment.Center
+                ) { LqIcon("zap", androidx.compose.ui.graphics.Color(0xFF16150F), 21.dp) }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "BONUS XP · OPTIONAL AD", color = p.accent, fontFamily = Mono,
+                        fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Watch a short ad, earn +${Store.REWARDED_XP} XP",
+                        color = p.text, fontSize = 16.5.sp,
+                        fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        when {
+                            rewardedLeft <= 0 ->
+                                "Daily bonus used up — back tomorrow."
+                            AdsManager.rewardedReady ->
+                                "$rewardedLeft of ${Store.REWARDED_DAILY_CAP} left today."
+                            else ->
+                                "Ad loading… $rewardedLeft of ${Store.REWARDED_DAILY_CAP} left today."
+                        },
+                        color = p.muted, fontSize = 13.sp
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                LqButton(
+                    if (rewardedLeft > 0) "Watch" else "Done",
+                    if (rewardedLeft > 0) BtnKind.Primary else BtnKind.Ghost,
+                    icon = "play"
+                ) {
+                    if (rewardedLeft <= 0) {
+                        store.toast = "Daily bonus used up — back tomorrow"
+                    } else {
+                        activity?.let { act ->
+                            AdsManager.showRewarded(
+                                act,
+                                onReward = { store.grantRewardedXp() },
+                                onUnavailable = {
+                                    store.toast = "Ad loading — try again in a moment"
+                                }
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (store.userLevel.isNotEmpty()) {

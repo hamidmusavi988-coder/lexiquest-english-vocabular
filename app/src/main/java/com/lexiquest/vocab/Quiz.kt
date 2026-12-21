@@ -1,5 +1,7 @@
 package com.lexiquest.vocab
 
+import android.app.Activity
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -118,6 +121,7 @@ fun QuizScreen(store: Store, speak: (String, Float) -> Unit) {
         QuizState().apply { level = store.userLevel.ifEmpty { "ALL" } }
     }
     val haptics = LocalHapticFeedback.current
+    val activity = LocalContext.current as? Activity
 
     fun start() {
         quiz.questions.clear()
@@ -129,6 +133,7 @@ fun QuizScreen(store: Store, speak: (String, Float) -> Unit) {
     }
 
     fun finish() {
+        if (quiz.phase == "result") return
         if (quiz.speed) {
             if (quiz.score > store.bestSpeed) store.bestSpeed = quiz.score
         } else {
@@ -140,6 +145,10 @@ fun QuizScreen(store: Store, speak: (String, Float) -> Unit) {
         store.checkAchievements()
         store.touch()
         quiz.phase = "result"
+        // Natural break: (capped) interstitial ad after a real quiz.
+        if (quiz.questions.isNotEmpty()) {
+            activity?.let { AdsManager.maybeShowInterstitial(it, store) }
+        }
     }
 
     fun answer(choice: String) {

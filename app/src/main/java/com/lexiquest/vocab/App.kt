@@ -205,7 +205,7 @@ private fun TopBar(store: Store, toggleTheme: () -> Unit) {
                 LogoBars()
                 Spacer(Modifier.width(11.dp))
                 Text(
-                    "LEXIQUEST", color = p.text, fontSize = 20.sp,
+                    "LEXIBEACON", color = p.text, fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold, letterSpacing = 0.2.sp
                 )
             }

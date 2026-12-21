@@ -347,7 +347,7 @@ fun OnboardingScreen(store: Store, onDone: () -> Unit) {
                         LogoBars()
                         Spacer(Modifier.width(11.dp))
                         Text(
-                            "LEXIQUEST", color = p.text, fontSize = 18.sp,
+                            "LEXIBEACON", color = p.text, fontSize = 18.sp,
                             fontWeight = FontWeight.ExtraBold, letterSpacing = 0.2.sp
                         )
                     }
@@ -396,7 +396,7 @@ fun OnboardingScreen(store: Store, onDone: () -> Unit) {
                     Spacer(Modifier.height(18.dp))
                     Text(
                         "Tell us where you are and where you're headed. " +
-                            "LexiQuest will bring the right words to your feed, " +
+                            "LexiBeacon will bring the right words to your feed, " +
                             "your study queue, and your quizzes.",
                         color = p.muted, fontSize = 17.sp, lineHeight = 26.sp
                     )
@@ -593,7 +593,7 @@ fun OnboardingScreen(store: Store, onDone: () -> Unit) {
                         if (permissionDenied) {
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                "Notifications are off for LexiQuest, so the " +
+                                "Notifications are off for LexiBeacon, so the " +
                                     "reminder can't appear yet. Allow notifications " +
                                     "in your phone Settings to switch it on — " +
                                     "your chosen time is saved either way.",

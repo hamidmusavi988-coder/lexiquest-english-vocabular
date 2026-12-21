@@ -222,7 +222,7 @@ fun StatsScreen(store: Store, onRetakePlacement: () -> Unit = {}) {
                     }
                     if (reminderPermissionDenied) {
                         Text(
-                            "Notifications are off for LexiQuest, so the " +
+                            "Notifications are off for LexiBeacon, so the " +
                                 "reminder can't appear yet. Allow notifications " +
                                 "in your phone Settings to switch it on.",
                             color = p.warn, fontSize = 13.5.sp, lineHeight = 20.sp,
@@ -294,7 +294,7 @@ fun StatsScreen(store: Store, onRetakePlacement: () -> Unit = {}) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Progress is saved on this device. Installing a newer LexiQuest APK over this one keeps everything.",
+                    "Progress is saved on this device. Installing a newer LexiBeacon APK over this one keeps everything.",
                     color = p.muted, fontSize = 13.sp, lineHeight = 20.sp
                 )
             }

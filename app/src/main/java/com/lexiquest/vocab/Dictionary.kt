@@ -84,7 +84,7 @@ private fun fetchOnlineEntry(word: String): OnlineEntry? {
         conn.connectTimeout = 8000
         conn.readTimeout = 8000
         conn.setRequestProperty("Accept", "application/json")
-        conn.setRequestProperty("User-Agent", "LexiQuest Android")
+        conn.setRequestProperty("User-Agent", "LexiBeacon Android")
         if (conn.responseCode == HttpURLConnection.HTTP_NOT_FOUND) return null
         if (conn.responseCode !in 200..299) {
             throw IllegalStateException("HTTP ${conn.responseCode}")

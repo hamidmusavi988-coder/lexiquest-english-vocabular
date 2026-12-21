@@ -215,6 +215,12 @@ class Store(context: Context) {
     var reminderHour = 19
     var reminderMinute = 0
 
+    /* ── ads ── */
+    /** False until the first study/quiz break completes; no interstitial before that. */
+    var firstBreakDone = false
+    var rewardedDate = ""
+    var rewardedToday = 0
+
     /** Transient UI signals */
     var toast by androidx.compose.runtime.mutableStateOf<String?>(null)
     var confettiTick by mutableIntStateOf(0)
@@ -255,6 +261,9 @@ class Store(context: Context) {
         reminderEnabled = o.optBoolean("reminderEnabled", false)
         reminderHour = o.optInt("reminderHour", 19).coerceIn(0, 23)
         reminderMinute = o.optInt("reminderMinute", 0).coerceIn(0, 59)
+        firstBreakDone = o.optBoolean("firstBreakDone", false)
+        rewardedDate = o.optString("rewardedDate", "")
+        rewardedToday = o.optInt("rewardedToday", 0).coerceAtLeast(0)
         o.optJSONObject("streak")?.let {
             streakCount = it.optInt("count", 0)
             streakLast = it.optString("last", "")
@@ -323,6 +332,9 @@ class Store(context: Context) {
         o.put("reminderEnabled", reminderEnabled)
         o.put("reminderHour", reminderHour)
         o.put("reminderMinute", reminderMinute)
+        o.put("firstBreakDone", firstBreakDone)
+        o.put("rewardedDate", rewardedDate)
+        o.put("rewardedToday", rewardedToday)
         o.put("designV2", 1)
         o.put("streak", JSONObject().put("count", streakCount).put("last", streakLast))
         o.put("today", JSONObject().put("date", todayDate).put("reviews", todayReviews))
@@ -447,6 +459,26 @@ class Store(context: Context) {
         xp += n
     }
 
+    /** Rewarded-ad bonus XP remaining today (cap 5/day, anti-farming). */
+    fun rewardedLeft(): Int =
+        if (rewardedDate != dayString()) REWARDED_DAILY_CAP
+        else (REWARDED_DAILY_CAP - rewardedToday).coerceAtLeast(0)
+
+    /** Grant the +50 XP rewarded-ad bonus if today's cap allows it. */
+    fun grantRewardedXp(): Boolean {
+        if (rewardedLeft() <= 0) return false
+        if (rewardedDate != dayString()) {
+            rewardedDate = dayString()
+            rewardedToday = 0
+        }
+        rewardedToday++
+        addXp(REWARDED_XP)
+        toast = "+$REWARDED_XP XP bonus"
+        confettiTick++
+        touch()
+        return true
+    }
+
     fun recordReview() {
         rolloverDay()
         totalReviews++
@@ -554,6 +586,8 @@ class Store(context: Context) {
     }
 
     companion object {
+        const val REWARDED_XP = 50
+        const val REWARDED_DAILY_CAP = 5
         const val PREFS = "lexiquest"
         const val KEY = "state-v1"
     }

@@ -1,5 +1,7 @@
 package com.lexiquest.vocab
 
+import android.app.Activity
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -87,6 +90,8 @@ fun StudyScreen(
     @Suppress("UNUSED_EXPRESSION") store.version
     val session = remember { StudySession() }
     var sessionKey by remember { mutableIntStateOf(0) }
+    var adShownForSession by remember { mutableIntStateOf(-1) }
+    val activity = LocalContext.current as? Activity
     val haptics = LocalHapticFeedback.current
 
     LaunchedEffect(filter, sessionKey) {
@@ -169,7 +174,17 @@ fun StudyScreen(
                         LqButton("Take a quiz", BtnKind.Ghost, icon = "zap") { goQuiz() }
                     }
                 }
-                LaunchedEffect(session.finished) { store.confettiTick++ }
+                // Natural break: confetti + (capped) interstitial ad, once
+                // per session and only if words were actually reviewed.
+                LaunchedEffect(session.finished, sessionKey) {
+                    if (session.finished && session.done > 0 &&
+                        adShownForSession != sessionKey
+                    ) {
+                        adShownForSession = sessionKey
+                        store.confettiTick++
+                        activity?.let { AdsManager.maybeShowInterstitial(it, store) }
+                    }
+                }
             }
             else -> {
                 val w = session.current!!
