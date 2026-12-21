@@ -11,14 +11,14 @@ val keystorePath: String? = System.getenv("KEYSTORE_PATH")
 
 android {
     namespace = "com.lexiquest.vocab"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.lexiquest.vocab"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 8
-        versionName = "2.4.0"
+        targetSdk = 36
+        versionCode = 9
+        versionName = "2.5.0"
     }
 
     signingConfigs {
@@ -36,6 +36,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (keystorePath != null) {
+                signingConfig = signingConfigs.getByName("permanent")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -74,4 +77,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // AdMob ads + UMP consent (Google Play requirement for EEA/UK users)
+    implementation("com.google.android.gms:play-services-ads:24.4.0")
+    implementation("com.google.android.ump:user-messaging-platform:3.1.0")
 }

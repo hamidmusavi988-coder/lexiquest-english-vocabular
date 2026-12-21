@@ -22,7 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 
 /**
- * LexiQuest — fully native Kotlin / Jetpack Compose.
+ * LexiBeacon — fully native Kotlin / Jetpack Compose.
  *
  * One-time progress migration: the previous version stored progress in a
  * WebView's localStorage. On the first native launch (only if no native
@@ -42,6 +42,8 @@ class MainActivity : ComponentActivity() {
         Words.load(this)
         store = Store(this)
         speaker = Speaker(this)
+        // UMP consent first; MobileAds initializes inside once consent allows.
+        AdsManager.initialize(this)
 
         setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
