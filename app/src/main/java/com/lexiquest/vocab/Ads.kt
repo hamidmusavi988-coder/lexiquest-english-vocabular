@@ -18,7 +18,7 @@ import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
 
 /**
- * AdMob ads (interstitial + rewarded) with UMP consent.
+ * AdMob interstitial ads (automatic at natural breaks) with UMP consent.
  *
  * ⚠️ TEST IDs ONLY. REPLACE with real AdMob IDs before Play release:
  *  - App ID:      AndroidManifest.xml meta-data
@@ -28,10 +28,10 @@ import com.google.android.ump.UserMessagingPlatform
  * The ca-app-pub-3940256099942544 IDs are Google's public test IDs; they
  * serve test ads and earn nothing. Never click your own real ads.
  *
- * Placement rules (keep them gentle — learning first):
- *  - Interstitial: only at natural breaks (study session complete, quiz
- *    finished), at most once per 3 minutes, never at the first-ever break.
- *  - Rewarded: only when the user taps the Bonus XP card on Home.
+ * Placement: interstitial-only, shown AUTOMATICALLY at natural breaks
+ * (study session complete, quiz finished) — no tap needed, including the
+ * first-ever completed session. Capped at once per 90 seconds. The
+ * rewarded code below is kept unused for a possible future bonus.
  */
 object AdsManager {
 
@@ -39,7 +39,7 @@ object AdsManager {
     private const val INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3940256099942544/1033173712"
     private const val REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
 
-    private const val INTERSTITIAL_MIN_GAP_MS = 3 * 60_000L
+    private const val INTERSTITIAL_MIN_GAP_MS = 90_000L
 
     private var initialized = false
     private var interstitial: InterstitialAd? = null
@@ -48,7 +48,7 @@ object AdsManager {
     private var loadingRewarded = false
     private var lastInterstitialShownAt = 0L
 
-    /** Compose-observable so the Home Bonus XP card can show ready/loading. */
+    /** Compose-observable rewarded state (rewarded currently unused). */
     var rewardedReady by mutableStateOf(false)
         private set
 
@@ -144,19 +144,12 @@ object AdsManager {
     }
 
     /**
-     * Show an interstitial at a natural break (study session complete /
-     * quiz finished), subject to the caps. Skips silently when no ad is
-     * loaded, the 3-minute gap has not passed, or this is the user's
-     * first-ever break.
+     * Show an interstitial automatically at a natural break (study session
+     * complete / quiz finished), including the first-ever one. Skips
+     * silently when no ad is loaded yet or the 90-second gap has not
+     * passed. [store] kept in the signature for call-site stability.
      */
     fun maybeShowInterstitial(activity: Activity, store: Store) {
-        if (!store.firstBreakDone) {
-            // First-ever completed session/quiz: no ad, just remember it.
-            store.firstBreakDone = true
-            store.save()
-            ensureLoaded(activity)
-            return
-        }
         val now = System.currentTimeMillis()
         if (now - lastInterstitialShownAt < INTERSTITIAL_MIN_GAP_MS) return
         val ad = interstitial
@@ -183,7 +176,7 @@ object AdsManager {
     }
 
     /**
-     * Show the rewarded ad for the Home Bonus XP card. [onReward] fires
+     * Show a rewarded ad (currently unused — no UI calls this). [onReward] fires
      * only when the user actually earns the reward; [onUnavailable] when
      * no ad is loaded yet (a reload is kicked off either way).
      */

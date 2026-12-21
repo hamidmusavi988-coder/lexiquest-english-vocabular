@@ -130,68 +130,6 @@ fun HomeScreen(
             StatMini("${counts.due}", "Due now", Modifier.weight(1f))
         }
 
-        Spacer(Modifier.height(14.dp))
-        /* Bonus XP rewarded ad (optional, user-initiated) */
-        val rewardedLeft = store.rewardedLeft()
-        CardBox(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.padding(horizontal = 18.dp, vertical = 15.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier.size(46.dp).clip(RoundedCornerShape(6.dp))
-                        .background(Yellow),
-                    contentAlignment = Alignment.Center
-                ) { LqIcon("zap", androidx.compose.ui.graphics.Color(0xFF16150F), 21.dp) }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        "BONUS XP · OPTIONAL AD", color = p.accent, fontFamily = Mono,
-                        fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Watch a short ad, earn +${Store.REWARDED_XP} XP",
-                        color = p.text, fontSize = 16.5.sp,
-                        fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        when {
-                            rewardedLeft <= 0 ->
-                                "Daily bonus used up — back tomorrow."
-                            AdsManager.rewardedReady ->
-                                "$rewardedLeft of ${Store.REWARDED_DAILY_CAP} left today."
-                            else ->
-                                "Ad loading… $rewardedLeft of ${Store.REWARDED_DAILY_CAP} left today."
-                        },
-                        color = p.muted, fontSize = 13.sp
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                LqButton(
-                    if (rewardedLeft > 0) "Watch" else "Done",
-                    if (rewardedLeft > 0) BtnKind.Primary else BtnKind.Ghost,
-                    icon = "play"
-                ) {
-                    if (rewardedLeft <= 0) {
-                        store.toast = "Daily bonus used up — back tomorrow"
-                    } else {
-                        activity?.let { act ->
-                            AdsManager.showRewarded(
-                                act,
-                                onReward = { store.grantRewardedXp() },
-                                onUnavailable = {
-                                    store.toast = "Ad loading — try again in a moment"
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         if (store.userLevel.isNotEmpty()) {
             SectionTitle("01", "For you")
             Row(verticalAlignment = Alignment.CenterVertically) {
