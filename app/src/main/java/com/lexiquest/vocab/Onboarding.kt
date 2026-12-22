@@ -31,6 +31,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.roundToInt
 
 /* ───────────────── Onboarding & placement test ───────────────── */
 
@@ -66,34 +70,93 @@ val GOAL_OPTIONS = listOf(
 /** Daily minutes → daily goal in words (existing Store.goal setting). */
 val DAILY_TIME_OPTIONS = listOf(5 to 10, 10 to 20, 20 to 30, 30 to 50)
 
-fun levelForScore(score: Int): String = when (score) {
-    in 0..2 -> "A1"
-    in 3..4 -> "A2"
-    in 5..6 -> "B1"
-    in 7..8 -> "B2"
-    in 9..10 -> "C1"
+/*
+ * Adaptive placement test (v2.5.3). The old test — 12 definition→word
+ * questions, 2 per level, total-score bands — put people at C2 far too
+ * easily: random same-level distractors could be eliminated without
+ * knowing the word, there was no "I don't know" so guessing paid, and
+ * 11–12/12 was enough for the top level.
+ *
+ * Now: 20 questions that adapt to the answers (start at B1; a running
+ * ability rating moves up/down after each answer and picks the next
+ * question's level, Elo-style). Three formats rotate — definition→word,
+ * word→definition, and fill-the-blank in a real sentence — distractors
+ * share the part of speech and a similar length, and "I don't know"
+ * counts as wrong so honest answers beat lucky guesses. The C2 band is
+ * deliberately strict: studying slightly below your level beats being
+ * dropped into words you don't know.
+ */
+const val PLACEMENT_QUESTIONS = 20
+const val PLACEMENT_IDK = "__idk__"
+
+fun levelForRating(rating: Double): String = when {
+    rating < 1.75 -> "A1"
+    rating < 2.75 -> "A2"
+    rating < 3.75 -> "B1"
+    rating < 4.75 -> "B2"
+    rating < 5.60 -> "C1"
     else -> "C2"
 }
 
-data class PlacementQuestion(val word: Word, val options: List<String>)
+data class PlacementQuestion(
+    val word: Word,
+    val kind: Int, // 0 definition→word, 1 word→definition, 2 cloze
+    val prompt: String,
+    val options: List<String>,
+    val answer: String
+)
 
-/** 12 questions: 2 per level, definition shown, distractors from same level. */
-fun buildPlacementQuestions(): List<PlacementQuestion> {
-    val out = mutableListOf<PlacementQuestion>()
-    for (lv in Words.levels) {
-        val pool = Words.ofLevel(lv)
-            .filter { !it.def.lowercase().contains(it.word.lowercase()) }
-        val picked = pool.shuffled().take(2)
-        for (w in picked) {
-            val distractors = pool.filter { it.word != w.word }.shuffled().take(3)
-            out.add(
-                PlacementQuestion(
-                    w, (distractors.map { it.word } + w.word).shuffled()
-                )
-            )
-        }
+fun buildPlacementQuestion(
+    levelIndex: Int,
+    kind: Int,
+    used: Set<String>
+): PlacementQuestion? {
+    val lv = Words.levels[levelIndex.coerceIn(0, Words.levels.lastIndex)]
+    val pool = Words.ofLevel(lv).filter {
+        it.word !in used && !it.def.lowercase().contains(it.word.lowercase())
     }
-    return out
+    if (pool.isEmpty()) return null
+    val w = pool.random()
+    // Plausible distractors: same part of speech first, similar length,
+    // so the answer can't be found by elimination alone.
+    val distractors = pool
+        .filter { it.word != w.word }
+        .sortedWith(
+            compareByDescending<Word> { it.pos == w.pos }
+                .thenBy { abs(it.word.length - w.word.length) }
+        )
+        .take(24).shuffled().take(3)
+    if (distractors.size < 3) return null
+    return when (kind % 3) {
+        1 -> PlacementQuestion(
+            w, 1, w.word,
+            (distractors.map { it.def } + w.def).shuffled(), w.def
+        )
+        2 -> {
+            val sentence = w.ex.firstOrNull {
+                Regex("\\b${Regex.escape(w.word)}\\b", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(it)
+            }
+            if (sentence == null) {
+                PlacementQuestion(
+                    w, 0, w.def,
+                    (distractors.map { it.word } + w.word).shuffled(), w.word
+                )
+            } else {
+                val blanked = Regex(
+                    "\\b${Regex.escape(w.word)}\\b", RegexOption.IGNORE_CASE
+                ).replace(sentence, "______")
+                PlacementQuestion(
+                    w, 2, blanked,
+                    (distractors.map { it.word } + w.word).shuffled(), w.word
+                )
+            }
+        }
+        else -> PlacementQuestion(
+            w, 0, w.def,
+            (distractors.map { it.word } + w.word).shuffled(), w.word
+        )
+    }
 }
 
 /**
@@ -170,20 +233,25 @@ private fun OptionCard(
 }
 
 /**
- * Standalone 12-question placement test. Used inside onboarding and for
- * retakes from Settings. Reports the estimated level and raw score.
+ * Standalone adaptive placement test (20 questions). Used inside
+ * onboarding and for retakes from Settings. Reports the estimated
+ * level, raw score and question count.
  */
 @Composable
 fun PlacementTest(
-    onComplete: (level: String, score: Int) -> Unit,
+    onComplete: (level: String, score: Int, total: Int) -> Unit,
     onCancel: () -> Unit
 ) {
     val p = LocalPalette.current
-    val questions = remember { buildPlacementQuestions() }
     var idx by remember { mutableIntStateOf(0) }
     var picked by remember { mutableStateOf<String?>(null) }
     var score by remember { mutableIntStateOf(0) }
-    val q = questions.getOrNull(idx)
+    // Ability rating on the 1..6 (A1..C2) scale; starts at B1.
+    var rating by remember { mutableDoubleStateOf(3.0) }
+    val used = remember { mutableSetOf<String>() }
+    var q by remember {
+        mutableStateOf(buildPlacementQuestion(2, 0, used))
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -203,21 +271,21 @@ fun PlacementTest(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 LqProgress(
-                    if (questions.isEmpty()) 0f
-                    else idx.toFloat() / questions.size,
+                    idx.toFloat() / PLACEMENT_QUESTIONS,
                     p.accent, p.border
                 )
             }
             Spacer(Modifier.width(13.dp))
             Text(
-                "Q ${idx + 1} / ${questions.size}",
+                "Q ${idx + 1} / $PLACEMENT_QUESTIONS",
                 color = p.muted, fontFamily = Mono,
                 fontSize = 12.5.sp, fontWeight = FontWeight.Bold
             )
         }
         Spacer(Modifier.height(22.dp))
 
-        if (q == null) {
+        val question = q
+        if (question == null) {
             Text(
                 "No questions available.",
                 color = p.muted, fontSize = 16.sp
@@ -226,7 +294,11 @@ fun PlacementTest(
         }
 
         Text(
-            "Which word means…",
+            when (question.kind) {
+                1 -> "What does this word mean?"
+                2 -> "Which word completes the sentence?"
+                else -> "Which word means…"
+            },
             color = p.muted, fontFamily = Mono, fontSize = 12.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp
         )
@@ -234,39 +306,63 @@ fun PlacementTest(
         CardBox(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(22.dp)) {
                 Text(
-                    q.word.def, color = p.text, fontSize = 21.sp,
+                    question.prompt, color = p.text, fontSize = 21.sp,
                     lineHeight = 30.sp, fontWeight = FontWeight.Bold
                 )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    q.word.pos, color = p.muted, fontSize = 14.sp,
-                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
-                )
+                if (question.kind != 1) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        question.word.pos, color = p.muted, fontSize = 14.sp,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                    )
+                }
             }
         }
         Spacer(Modifier.height(18.dp))
         Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            q.options.forEach { option ->
+            question.options.forEach { option ->
                 OptionCard(
                     title = option, desc = "", icon = null,
                     selected = picked == option
                 ) { picked = option }
             }
+            OptionCard(
+                title = "I don't know", desc = "", icon = null,
+                selected = picked == PLACEMENT_IDK
+            ) { picked = PLACEMENT_IDK }
         }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Questions adapt to your answers. \"I don't know\" is an " +
+                "honest answer — it makes your level more accurate.",
+            color = p.muted, fontSize = 13.sp, lineHeight = 18.sp
+        )
         Spacer(Modifier.weight(1f))
         LqButton(
-            if (idx == questions.lastIndex) "See my level" else "Next",
+            if (idx == PLACEMENT_QUESTIONS - 1) "See my level" else "Next",
             BtnKind.Primary, icon = "arrow",
             modifier = Modifier.fillMaxWidth()
         ) {
             val choice = picked ?: return@LqButton
-            val newScore = score + if (choice == q.word.word) 1 else 0
+            val correct = choice == question.answer
+            val newScore = score + if (correct) 1 else 0
             score = newScore
             picked = null
-            if (idx == questions.lastIndex) {
-                onComplete(levelForScore(newScore), newScore)
+            used.add(question.word.word)
+            // Elo-style update: beating a hard question moves the
+            // rating more than beating an easy one, and the step
+            // shrinks as the estimate settles.
+            val difficulty = Words.levels.indexOf(question.word.level) + 1.0
+            val expected = 1.0 / (1.0 + exp(-(rating - difficulty)))
+            val step = 0.9 - 0.5 * idx / (PLACEMENT_QUESTIONS - 1)
+            rating += step * ((if (correct) 1.0 else 0.0) - expected)
+            if (idx == PLACEMENT_QUESTIONS - 1) {
+                onComplete(levelForRating(rating), newScore, PLACEMENT_QUESTIONS)
             } else {
                 idx++
+                val nextLevel = (rating.roundToInt() - 1).coerceIn(0, 5)
+                q = buildPlacementQuestion(nextLevel, idx, used)
+                    ?: buildPlacementQuestion(2, idx, used)
             }
         }
     }
@@ -283,6 +379,7 @@ fun OnboardingScreen(store: Store, onDone: () -> Unit) {
     }
     var estimatedLevel by remember { mutableStateOf("") }
     var testScore by remember { mutableIntStateOf(0) }
+    var testTotal by remember { mutableIntStateOf(PLACEMENT_QUESTIONS) }
     var goal by remember {
         mutableStateOf(store.userGoal.ifEmpty { "Everyday life" })
     }
@@ -426,7 +523,7 @@ fun OnboardingScreen(store: Store, onDone: () -> Unit) {
                     Spacer(Modifier.height(14.dp))
                     Text(
                         "Pick the level that sounds like you, or take the " +
-                            "2-minute placement test and we'll estimate it.",
+                            "3-minute adaptive placement test and we'll estimate it.",
                         color = p.muted, fontSize = 16.sp, lineHeight = 24.sp
                     )
                     Spacer(Modifier.height(22.dp))
@@ -449,9 +546,10 @@ fun OnboardingScreen(store: Store, onDone: () -> Unit) {
                 }
 
                 "test" -> PlacementTest(
-                    onComplete = { level, score ->
+                    onComplete = { level, score, total ->
                         estimatedLevel = level
                         testScore = score
+                        testTotal = total
                         step = "result"
                     },
                     onCancel = { step = "level" }
@@ -482,7 +580,7 @@ fun OnboardingScreen(store: Store, onDone: () -> Unit) {
                             )
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                "SCORE $testScore / 12",
+                                "SCORE $testScore / $testTotal",
                                 color = p.accent, fontFamily = Mono, fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
                             )
