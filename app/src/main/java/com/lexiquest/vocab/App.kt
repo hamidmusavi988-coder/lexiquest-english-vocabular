@@ -123,12 +123,12 @@ fun LexiQuestApp(store: Store, speaker: Speaker) {
                         .padding(horizontal = 18.dp, vertical = 20.dp)
                 ) {
                     PlacementTest(
-                        onComplete = { level, score ->
+                        onComplete = { level, score, total ->
                             store.userLevel = level
                             store.touch()
                             studyFilter = level
                             showPlacement = false
-                            store.toast = "Level set to $level (score $score/12)"
+                            store.toast = "Level set to $level (score $score/$total)"
                         },
                         onCancel = { showPlacement = false }
                     )
