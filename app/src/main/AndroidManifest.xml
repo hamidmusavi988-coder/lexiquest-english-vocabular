@@ -19,7 +19,7 @@
              before publishing to Google Play. -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="ca-app-pub-3342467488268198~5900451403" />
 
         <activity
             android:name=".MainActivity"

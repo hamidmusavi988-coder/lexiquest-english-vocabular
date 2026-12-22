@@ -2,9 +2,6 @@ package com.lexiquest.vocab
 
 import android.app.Activity
 import android.content.Context
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
@@ -12,45 +9,33 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
-import com.google.android.gms.ads.rewarded.RewardedAd
-import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
 
 /**
  * AdMob interstitial ads (automatic at natural breaks) with UMP consent.
  *
- * ⚠️ TEST IDs ONLY. REPLACE with real AdMob IDs before Play release:
- *  - App ID:      AndroidManifest.xml meta-data
- *                 com.google.android.gms.ads.APPLICATION_ID
+ * Real AdMob IDs are in use:
+ *  - App ID:       AndroidManifest.xml meta-data
+ *                  com.google.android.gms.ads.APPLICATION_ID
  *  - Interstitial: INTERSTITIAL_AD_UNIT_ID below
- *  - Rewarded:     REWARDED_AD_UNIT_ID below
- * The ca-app-pub-3940256099942544 IDs are Google's public test IDs; they
- * serve test ads and earn nothing. Never click your own real ads.
+ * Never click your own real ads — that can get the AdMob account
+ * suspended for invalid traffic. Use a test device for ad testing.
  *
  * Placement: interstitial-only, shown AUTOMATICALLY at natural breaks
  * (study session complete, quiz finished) — no tap needed, including the
- * first-ever completed session. Capped at once per 90 seconds. The
- * rewarded code below is kept unused for a possible future bonus.
+ * first-ever completed session. Capped at once per 90 seconds.
  */
 object AdsManager {
 
-    // TEST ad unit IDs — REPLACE with real AdMob IDs before Play release.
-    private const val INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3940256099942544/1033173712"
-    private const val REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+    private const val INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3342467488268198/1086274279"
 
     private const val INTERSTITIAL_MIN_GAP_MS = 90_000L
 
     private var initialized = false
     private var interstitial: InterstitialAd? = null
-    private var rewarded: RewardedAd? = null
     private var loadingInterstitial = false
-    private var loadingRewarded = false
     private var lastInterstitialShownAt = 0L
-
-    /** Compose-observable rewarded state (rewarded currently unused). */
-    var rewardedReady by mutableStateOf(false)
-        private set
 
     /**
      * UMP consent flow, then MobileAds init. Call once from MainActivity.
@@ -87,16 +72,13 @@ object AdsManager {
         val appContext = context.applicationContext
         MobileAds.initialize(appContext) {
             preloadInterstitial(appContext)
-            preloadRewarded(appContext)
         }
     }
 
-    /** Make sure both formats are loading/loaded (safe to call often). */
+    /** Make sure an interstitial is loading/loaded (safe to call often). */
     fun ensureLoaded(context: Context) {
         if (!initialized) return
-        val appContext = context.applicationContext
-        preloadInterstitial(appContext)
-        preloadRewarded(appContext)
+        preloadInterstitial(context.applicationContext)
     }
 
     private fun preloadInterstitial(context: Context) {
@@ -115,29 +97,6 @@ object AdsManager {
                 override fun onAdFailedToLoad(error: LoadAdError) {
                     loadingInterstitial = false
                     interstitial = null
-                }
-            }
-        )
-    }
-
-    private fun preloadRewarded(context: Context) {
-        if (!initialized || rewarded != null || loadingRewarded) return
-        loadingRewarded = true
-        RewardedAd.load(
-            context,
-            REWARDED_AD_UNIT_ID,
-            AdRequest.Builder().build(),
-            object : RewardedAdLoadCallback() {
-                override fun onAdLoaded(ad: RewardedAd) {
-                    loadingRewarded = false
-                    rewarded = ad
-                    rewardedReady = true
-                }
-
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    loadingRewarded = false
-                    rewarded = null
-                    rewardedReady = false
                 }
             }
         )
@@ -173,35 +132,5 @@ object AdsManager {
             }
         }
         ad.show(activity)
-    }
-
-    /**
-     * Show a rewarded ad (currently unused — no UI calls this). [onReward] fires
-     * only when the user actually earns the reward; [onUnavailable] when
-     * no ad is loaded yet (a reload is kicked off either way).
-     */
-    fun showRewarded(
-        activity: Activity,
-        onReward: () -> Unit,
-        onUnavailable: () -> Unit
-    ) {
-        val ad = rewarded
-        if (ad == null || activity.isFinishing || activity.isDestroyed) {
-            ensureLoaded(activity)
-            onUnavailable()
-            return
-        }
-        rewarded = null
-        rewardedReady = false
-        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdDismissedFullScreenContent() {
-                preloadRewarded(activity.applicationContext)
-            }
-
-            override fun onAdFailedToShowFullScreenContent(error: AdError) {
-                preloadRewarded(activity.applicationContext)
-            }
-        }
-        ad.show(activity) { onReward() }
     }
 }

@@ -509,26 +509,6 @@ class Store(context: Context) {
         xp += n
     }
 
-    /** Rewarded-ad bonus XP remaining today (cap 5/day, anti-farming). */
-    fun rewardedLeft(): Int =
-        if (rewardedDate != dayString()) REWARDED_DAILY_CAP
-        else (REWARDED_DAILY_CAP - rewardedToday).coerceAtLeast(0)
-
-    /** Grant the +50 XP rewarded-ad bonus if today's cap allows it. */
-    fun grantRewardedXp(): Boolean {
-        if (rewardedLeft() <= 0) return false
-        if (rewardedDate != dayString()) {
-            rewardedDate = dayString()
-            rewardedToday = 0
-        }
-        rewardedToday++
-        addXp(REWARDED_XP)
-        toast = "+$REWARDED_XP XP bonus"
-        confettiTick++
-        touch()
-        return true
-    }
-
     fun recordReview() {
         rolloverDay()
         totalReviews++
@@ -636,8 +616,6 @@ class Store(context: Context) {
     }
 
     companion object {
-        const val REWARDED_XP = 50
-        const val REWARDED_DAILY_CAP = 5
         const val PREFS = "lexiquest"
         const val KEY = "state-v1"
     }
