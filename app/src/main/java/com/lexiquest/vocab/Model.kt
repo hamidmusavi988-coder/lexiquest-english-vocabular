@@ -1,6 +1,8 @@
 package com.lexiquest.vocab
 
 import android.content.Context
+import android.util.JsonReader
+import android.util.JsonToken
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -35,11 +37,23 @@ object Words {
         "B2" to "Upper-Intermediate", "C1" to "Advanced", "C2" to "Proficient"
     )
 
+    /**
+     * Streaming parse of assets/words.json (18,000 entries). JsonReader is
+     * several times faster than building a JSONObject tree for a file this
+     * size; call from a background thread regardless. Falls back to the
+     * org.json parse if the streamed shape ever surprises us.
+     */
     fun load(context: Context) {
         if (all.isNotEmpty()) return
+        val streamed = runCatching { loadStreaming(context) }.getOrNull()
+        if (streamed != null && streamed.size >= 1000) {
+            all = streamed
+            return
+        }
+        byWord.clear()
         val text = context.assets.open("words.json").bufferedReader(Charsets.UTF_8).readText()
         val root = JSONObject(text)
-        val out = ArrayList<Word>(1300)
+        val out = ArrayList<Word>(18000)
         for (lv in levels) {
             val arr = root.optJSONArray(lv) ?: JSONArray()
             for (i in 0 until arr.length()) {
@@ -56,6 +70,42 @@ object Words {
             }
         }
         all = out
+    }
+
+    private fun loadStreaming(context: Context): List<Word> {
+        val out = ArrayList<Word>(18000)
+        context.assets.open("words.json").bufferedReader(Charsets.UTF_8).use { reader ->
+            val json = JsonReader(reader)
+            json.beginObject()
+            while (json.hasNext()) {
+                val level = json.nextName()
+                json.beginArray()
+                while (json.hasNext()) {
+                    json.beginArray()
+                    val f = ArrayList<String>(9)
+                    while (json.hasNext()) {
+                        if (json.peek() == JsonToken.NULL) {
+                            json.nextNull(); f.add("")
+                        } else {
+                            f.add(json.nextString())
+                        }
+                    }
+                    json.endArray()
+                    while (f.size < 9) f.add("")
+                    val w = Word(
+                        word = f[0], level = level, pos = f[1], ipa = f[2],
+                        def = f[3],
+                        syn = f[4].split(",").map { it.trim() }.filter { it.isNotEmpty() },
+                        ex = listOf(f[5], f[6]), emoji = f[7], cat = f[8]
+                    )
+                    out.add(w)
+                    byWord[w.word] = w
+                }
+                json.endArray()
+            }
+            json.endObject()
+        }
+        return out
     }
 
     fun ofLevel(level: String): List<Word> = all.filter { it.level == level }
