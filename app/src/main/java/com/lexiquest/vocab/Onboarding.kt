@@ -252,6 +252,9 @@ fun PlacementTest(
     var q by remember {
         mutableStateOf(buildPlacementQuestion(2, 0, used))
     }
+    val scrollState = rememberScrollState()
+    // Each new question starts at the top.
+    LaunchedEffect(idx) { scrollState.scrollTo(0) }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -293,51 +296,59 @@ fun PlacementTest(
             return@Column
         }
 
-        Text(
-            when (question.kind) {
-                1 -> "What does this word mean?"
-                2 -> "Which word completes the sentence?"
-                else -> "Which word means…"
-            },
-            color = p.muted, fontFamily = Mono, fontSize = 12.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp
-        )
-        Spacer(Modifier.height(12.dp))
-        CardBox(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(22.dp)) {
-                Text(
-                    question.prompt, color = p.text, fontSize = 21.sp,
-                    lineHeight = 30.sp, fontWeight = FontWeight.Bold
-                )
-                if (question.kind != 1) {
-                    Spacer(Modifier.height(8.dp))
+        // Scrollable question area: on small screens (or with a
+        // long prompt / definition options) the content scrolls
+        // while the Next button below stays pinned and visible.
+        Column(
+            Modifier.weight(1f).verticalScroll(scrollState)
+        ) {
+            Text(
+                when (question.kind) {
+                    1 -> "What does this word mean?"
+                    2 -> "Which word completes the sentence?"
+                    else -> "Which word means…"
+                },
+                color = p.muted, fontFamily = Mono, fontSize = 12.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            CardBox(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(22.dp)) {
                     Text(
-                        question.word.pos, color = p.muted, fontSize = 14.sp,
-                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                        question.prompt, color = p.text, fontSize = 21.sp,
+                        lineHeight = 30.sp, fontWeight = FontWeight.Bold
                     )
+                    if (question.kind != 1) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            question.word.pos, color = p.muted, fontSize = 14.sp,
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                        )
+                    }
                 }
             }
-        }
-        Spacer(Modifier.height(18.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            question.options.forEach { option ->
+            Spacer(Modifier.height(18.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                question.options.forEach { option ->
+                    OptionCard(
+                        title = option, desc = "", icon = null,
+                        selected = picked == option
+                    ) { picked = option }
+                }
                 OptionCard(
-                    title = option, desc = "", icon = null,
-                    selected = picked == option
-                ) { picked = option }
+                    title = "I don't know", desc = "", icon = null,
+                    selected = picked == PLACEMENT_IDK
+                ) { picked = PLACEMENT_IDK }
             }
-            OptionCard(
-                title = "I don't know", desc = "", icon = null,
-                selected = picked == PLACEMENT_IDK
-            ) { picked = PLACEMENT_IDK }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Questions adapt to your answers. \"I don't know\" is an " +
+                    "honest answer — it makes your level more accurate.",
+                color = p.muted, fontSize = 13.sp, lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(12.dp))
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "Questions adapt to your answers. \"I don't know\" is an " +
-                "honest answer — it makes your level more accurate.",
-            color = p.muted, fontSize = 13.sp, lineHeight = 18.sp
-        )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(14.dp))
         LqButton(
             if (idx == PLACEMENT_QUESTIONS - 1) "See my level" else "Next",
             BtnKind.Primary, icon = "arrow",
