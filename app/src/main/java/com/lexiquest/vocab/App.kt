@@ -94,6 +94,10 @@ fun LexiQuestApp(store: Store, speaker: Speaker) {
         mutableStateOf(store.userLevel.ifEmpty { "ALL" })
     }
     var sheetWord by remember { mutableStateOf<Word?>(null) }
+    // Home "Quick quiz": start a Mixed Quest immediately, no mode picker.
+    // Consumed by QuizScreen once it has started the quiz, so later visits
+    // to the Quiz tab show the mode picker as usual.
+    var quickQuizPending by remember { mutableStateOf(false) }
     var showPlacement by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -146,7 +150,7 @@ fun LexiQuestApp(store: Store, speaker: Speaker) {
                         "home" -> HomeScreen(
                             store,
                             goStudy = { studyFilter = it; view = "study" },
-                            goQuiz = { view = "quiz" },
+                            goQuiz = { quickQuizPending = true; view = "quiz" },
                             openWord = { sheetWord = it },
                             speak = speak
                         )
@@ -156,7 +160,11 @@ fun LexiQuestApp(store: Store, speaker: Speaker) {
                             goQuiz = { view = "quiz" },
                             speak = speak
                         )
-                        "quiz" -> QuizScreen(store, speak)
+                        "quiz" -> QuizScreen(
+                            store, speak,
+                            autoStart = quickQuizPending,
+                            onAutoStartConsumed = { quickQuizPending = false }
+                        )
                         "bank" -> BankScreen(store) { sheetWord = it }
                         "dict" -> DictionaryScreen(store, speak) { sheetWord = it }
                         else -> StatsScreen(store) { showPlacement = true }

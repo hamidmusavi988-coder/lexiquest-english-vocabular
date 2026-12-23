@@ -20,7 +20,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import android.app.Activity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +71,9 @@ fun BankScreen(store: Store, openWord: (Word) -> Unit) {
         Eyebrow("book", "WORD BANK · 18,000 WORDS")
         Spacer(Modifier.height(16.dp))
         DisplayTitle("Every word.", "One place.", small = true)
+        Spacer(Modifier.height(22.dp))
+
+        RewardedAdCard(store)
         Spacer(Modifier.height(22.dp))
 
         Row(
@@ -343,5 +349,80 @@ fun WordDetail(
             LqButton("Close", BtnKind.Ghost, modifier = Modifier.weight(1f)) { close() }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * Optional rewarded ad: user taps Watch, watches to completion, earns
+ * +50 XP (daily cap in Store). Never shown automatically.
+ */
+@Composable
+private fun RewardedAdCard(store: Store) {
+    val p = LocalPalette.current
+    @Suppress("UNUSED_EXPRESSION") store.version
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val left = store.rewardedLeft()
+    val ready = AdsManager.rewardedReady
+
+    LaunchedEffect(Unit) { AdsManager.ensureRewardedLoaded(context) }
+
+    CardBox(Modifier.fillMaxWidth(), borderColor = p.ink) {
+        Column(Modifier.padding(20.dp)) {
+            Text(
+                "BONUS XP · OPTIONAL AD",
+                color = p.muted, fontFamily = Mono, fontSize = 11.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 2.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Watch a short ad, earn +${Store.REWARDED_XP} XP",
+                color = p.text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.4).sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                when {
+                    left <= 0 ->
+                        "Daily limit reached — come back tomorrow for more bonus XP."
+                    !ready ->
+                        "Ad loading… $left of ${Store.REWARDED_DAILY_CAP} bonus ads left today."
+                    else ->
+                        "$left of ${Store.REWARDED_DAILY_CAP} bonus ads left today. " +
+                            "XP is added when the ad finishes."
+                },
+                color = p.muted, fontSize = 14.sp, lineHeight = 20.sp
+            )
+            Spacer(Modifier.height(14.dp))
+            LqButton(
+                when {
+                    left <= 0 -> "Limit reached today"
+                    ready -> "Watch ad · +${Store.REWARDED_XP} XP"
+                    else -> "Ad loading…"
+                },
+                if (left > 0 && ready) BtnKind.Primary else BtnKind.Ghost,
+                icon = "play",
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (left <= 0 || activity == null) return@LqButton
+                if (!ready) {
+                    AdsManager.ensureRewardedLoaded(context)
+                    store.toast = "Ad is still loading — try again in a moment"
+                    return@LqButton
+                }
+                AdsManager.showRewarded(
+                    activity,
+                    onReward = {
+                        if (store.grantRewardedXp()) {
+                            store.confettiTick++
+                            store.toast = "+${Store.REWARDED_XP} XP — bonus earned"
+                        }
+                    },
+                    onUnavailable = {
+                        store.toast = "Ad not ready yet — try again in a moment"
+                    }
+                )
+            }
+        }
     }
 }

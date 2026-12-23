@@ -509,6 +509,34 @@ class Store(context: Context) {
         xp += n
     }
 
+    /* ── rewarded ads (optional, Words tab) ── */
+    private fun rollRewardedDay() {
+        val today = dayString()
+        if (rewardedDate != today) {
+            rewardedDate = today
+            rewardedToday = 0
+        }
+    }
+
+    /** Rewarded ads still available today (daily cap [REWARDED_DAILY_CAP]). */
+    fun rewardedLeft(): Int {
+        rollRewardedDay()
+        return (REWARDED_DAILY_CAP - rewardedToday).coerceAtLeast(0)
+    }
+
+    /**
+     * Grant the rewarded-ad XP. Call ONLY from the ad reward callback
+     * (user watched to completion). Returns false if the daily cap is hit.
+     */
+    fun grantRewardedXp(): Boolean {
+        if (rewardedLeft() <= 0) return false
+        rewardedToday++
+        addXp(REWARDED_XP)
+        checkAchievements()
+        touch()
+        return true
+    }
+
     fun recordReview() {
         rolloverDay()
         totalReviews++
@@ -613,6 +641,7 @@ class Store(context: Context) {
         todayReviews = 0; history.clear(); achievements.clear()
         quizAnswered = 0; quizCorrect = 0; bestQuiz = 0; bestSpeed = 0
         totalReviews = 0
+        rewardedDate = ""; rewardedToday = 0
         theme = keepTheme; accent = keepAccent; goal = keepGoal
         touch()
     }
@@ -620,5 +649,7 @@ class Store(context: Context) {
     companion object {
         const val PREFS = "lexiquest"
         const val KEY = "state-v1"
+        const val REWARDED_XP = 50
+        const val REWARDED_DAILY_CAP = 5
     }
 }

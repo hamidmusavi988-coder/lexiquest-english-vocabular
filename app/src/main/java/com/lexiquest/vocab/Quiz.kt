@@ -214,7 +214,12 @@ private fun buildQuestions(store: Store, mode: String, level: String): List<Ques
 }
 
 @Composable
-fun QuizScreen(store: Store, speak: (String, Float) -> Unit) {
+fun QuizScreen(
+    store: Store,
+    speak: (String, Float) -> Unit,
+    autoStart: Boolean = false,
+    onAutoStartConsumed: () -> Unit = {}
+) {
     val p = LocalPalette.current
     @Suppress("UNUSED_EXPRESSION") store.version
     // Quiz targets reviewed words across all levels by default (recent/due
@@ -230,6 +235,18 @@ fun QuizScreen(store: Store, speak: (String, Float) -> Unit) {
         quiz.xp = 0; quiz.picked = null; quiz.typed = ""; quiz.timeLeft = 60
         quiz.mistakes.clear()
         quiz.phase = "playing"
+    }
+
+    // Home "Quick quiz": jump straight into a Mixed Quest (10 questions
+    // from reviewed words, all levels) without the mode picker. The flag
+    // is consumed immediately so it fires exactly once per tap.
+    LaunchedEffect(autoStart) {
+        if (autoStart) {
+            quiz.mode = "mixed"
+            quiz.level = "ALL"
+            start()
+            onAutoStartConsumed()
+        }
     }
 
     fun finish() {
