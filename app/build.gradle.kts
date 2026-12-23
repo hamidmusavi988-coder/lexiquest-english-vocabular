@@ -17,8 +17,8 @@ android {
         applicationId = "com.lexiquest.vocab"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "2.5.8"
+        versionCode = 18
+        versionName = "2.5.9"
     }
 
     signingConfigs {

@@ -38,11 +38,9 @@ object AdsManager {
 
     private const val INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3342467488268198/1086274279"
 
-    // TODO REPLACE with the real rewarded ad unit ID once it is created in
-    // AdMob (Apps > LexiBeacon > Ad units > Add ad unit > Rewarded).
-    // Until then this is Google's official TEST rewarded unit — test ads
-    // only, earns nothing, safe to tap.
-    private const val REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+    // Real rewarded unit (Words tab Watch-ad card, +50 XP, max 5/day).
+    // Never click your own ads — invalid traffic risks the AdMob account.
+    private const val REWARDED_AD_UNIT_ID = "ca-app-pub-3342467488268198/5293483726"
 
     private const val INTERSTITIAL_MIN_GAP_MS = 90_000L
 
