@@ -117,7 +117,7 @@ object Words {
  * One dictionary-only entry: searchable in the Dictionary tab but not part
  * of the 18,000-word CEFR course unless the user adds it to study.
  * [lower] and [blob] are precomputed at parse time (background thread) so
- * per-keystroke filtering never re-lowercases 62,000 entries.
+ * per-keystroke filtering never re-lowercases 82,000 entries.
  */
 data class DictEntry(
     val word: String,
@@ -141,7 +141,7 @@ data class DictEntry(
 }
 
 /**
- * Lazily loaded dictionary dataset (assets/dictionary.json, 62,000 entries).
+ * Lazily loaded dictionary dataset (assets/dictionary.json, 82,000 entries).
  * [load] blocks, so call it from a background dispatcher; results are cached
  * in memory for the rest of the process.
  */

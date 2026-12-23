@@ -214,7 +214,7 @@ fun DictionaryScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    // Dictionary-only dataset (62,000 entries) loads lazily in the
+    // Dictionary-only dataset (82,000 entries) loads lazily in the
     // background the first time this tab opens; course search works meanwhile.
     var dictEntries by remember { mutableStateOf(DictionaryData.entries) }
     var dictLoading by remember { mutableStateOf(!DictionaryData.loaded) }
@@ -348,7 +348,7 @@ fun DictionaryScreen(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 24.dp)
     ) {
-        Eyebrow("dict", "DICTIONARY · 80,000 WORDS")
+        Eyebrow("dict", "DICTIONARY · 100,000 WORDS")
         Spacer(Modifier.height(16.dp))
         DisplayTitle("Every word.", "Defined.", small = true)
         Spacer(Modifier.height(22.dp))
@@ -360,7 +360,7 @@ fun DictionaryScreen(
                 shown = 60
                 if (onlineFor != null && onlineFor != it.trim().lowercase()) clearOnline()
             },
-            placeholder = { Text("Search 80,000 words…", color = p.muted) },
+            placeholder = { Text("Search 100,000 words…", color = p.muted) },
             leadingIcon = { LqIcon("search", p.muted, 18.dp) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
@@ -431,7 +431,7 @@ fun DictionaryScreen(
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
-                        "LOADING 62,000 DICTIONARY WORDS…",
+                        "LOADING 82,000 DICTIONARY WORDS…",
                         color = p.muted, fontFamily = Mono, fontSize = 12.sp,
                         fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
                     )
@@ -503,7 +503,7 @@ fun DictionaryScreen(
                     CardBox(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
                             Text(
-                                "“${query.trim()}” isn't in the 80,000 words.",
+                                "“${query.trim()}” isn't in the 100,000 words.",
                                 color = p.text, fontSize = 16.sp, fontWeight = FontWeight.Bold
                             )
                             Spacer(Modifier.height(4.dp))
@@ -568,7 +568,7 @@ fun DictionaryScreen(
         }
         Spacer(Modifier.height(20.dp))
         Text(
-            "Dictionary data: WordNet, Princeton University",
+            "Dictionary data: WordNet, Princeton University; Open English WordNet (CC BY 4.0)",
             color = p.muted, fontFamily = Mono, fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp
         )

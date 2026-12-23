@@ -515,7 +515,7 @@ fun OnboardingScreen(store: Store, onDone: () -> Unit) {
                             "layers", selected = false
                         ) {}
                         OptionCard(
-                            "80,000-word dictionary", "Search any word, hear it, add it to study",
+                            "100,000-word dictionary", "Search any word, hear it, add it to study",
                             "dict", selected = false
                         ) {}
                         OptionCard(

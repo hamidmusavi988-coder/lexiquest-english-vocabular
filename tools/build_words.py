@@ -56,7 +56,7 @@ out.write_text(
 )
 print("wrote", out, out.stat().st_size, "bytes")
 
-# Dictionary-only entries (WordNet-derived): tools/dictdata/D01.json ... D62.json,
+# Dictionary-only entries (WordNet-derived): tools/dictdata/D01.json ... D82.json,
 # 1,000 entries each. Entry: [word, pos, ipa, definition, synonyms, example]
 # Merged into a flat array sorted by word; loaded lazily by DictionaryData.
 dict_entries = []
