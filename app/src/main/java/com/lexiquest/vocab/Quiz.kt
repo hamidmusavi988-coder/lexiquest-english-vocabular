@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 
 data class QuizMode(val id: String, val icon: String, val title: String, val desc: String)
 
@@ -77,15 +78,56 @@ class QuizState {
     val current: Question? get() = questions.getOrNull(idx)
 }
 
-private fun quizPool(store: Store, level: String): List<Word> = when (level) {
-    "ALL" -> Words.all
-    "LEARNING" -> Words.all.filter { store.prog(it) != null }
-        .ifEmpty { Words.all }
-    else -> Words.ofLevel(level)
+/**
+ * Words the user has actually reviewed: a progress record earned through
+ * study (reps/last/interval set by rating, or mastered). Favorite-only and
+ * added-to-study words have a record but no review yet, so they join the
+ * quiz pool only after their first review. Includes dictionary words the
+ * user added and reviewed (customWords).
+ */
+private fun reviewedWords(store: Store): List<Word> =
+    (Words.all + store.customWords.values).filter { w ->
+        val p = store.prog(w) ?: return@filter false
+        p.reps > 0 || p.last > 0 || p.interval > 0 || p.status == "mastered"
+    }.distinctBy { it.word }
+
+/**
+ * Order reviewed words for quizzing: due/learning first, recently reviewed
+ * boosted (so a quiz right after a study session covers those words),
+ * long-mastered last, with jitter so repeated quizzes vary.
+ */
+private fun prioritizeReviewed(store: Store, words: List<Word>): List<Word> {
+    val now = System.currentTimeMillis()
+    val day = 86_400_000L
+    return words.map { w ->
+        val p = store.prog(w)
+        val base = when {
+            p == null -> 2.0
+            p.status != "mastered" && p.due <= now -> 0.0 // learning & due
+            p.status != "mastered" || p.due <= now -> 1.0 // learning, or mastered & due
+            else -> 2.0 // mastered, not due
+        }
+        val age = if (p == null || p.last <= 0) Long.MAX_VALUE else now - p.last
+        val recency = when {
+            age <= day -> -1.5
+            age <= 7 * day -> -0.75
+            age <= 30 * day -> -0.25
+            else -> 0.0
+        }
+        w to (base + recency + Random.nextDouble(0.9))
+    }.sortedBy { it.second }.map { it.first }
 }
 
 private fun makeQuestion(pool: List<Word>, word: Word, kind: String): Question {
-    val distractors = pool.filter { it.word != word.word }.shuffled().take(3)
+    // Distractors may come from the wider level pool; only targets must be
+    // reviewed words. Widen to the full course if the pool is too small.
+    var distractors = pool.filter { it.word != word.word && it.def != word.def }
+        .shuffled().distinctBy { it.def }.take(3)
+    if (distractors.size < 3) {
+        distractors = (distractors + Words.all.filter {
+            it.word != word.word && it.def != word.def
+        }.shuffled()).distinctBy { it.word }.distinctBy { it.def }.take(3)
+    }
     return when (kind) {
         "meaning" -> Question(
             word, kind,
@@ -99,16 +141,75 @@ private fun makeQuestion(pool: List<Word>, word: Word, kind: String): Question {
 }
 
 private fun buildQuestions(store: Store, mode: String, level: String): List<Question> {
-    val pool = quizPool(store, level)
     val kinds = listOf("meaning", "listening", "blank", "spelling")
     val count = if (mode == "speed") 60 else 10
-    return pool.shuffled().take(count).mapIndexed { i, w ->
-        val kind = when (mode) {
+
+    // Targets: reviewed words only. The level chip scopes them; if that
+    // scope has no reviewed words yet, fall back to all reviewed words —
+    // never to random unseen words while reviewed words exist.
+    val reviewed = reviewedWords(store)
+    val scoped = when (level) {
+        "ALL", "LEARNING" -> reviewed
+        else -> reviewed.filter { it.level == level }
+    }
+    val targetPool = scoped.ifEmpty { reviewed }
+
+    val targets: List<Word> = if (targetPool.isNotEmpty()) {
+        val ordered = prioritizeReviewed(store, targetPool)
+        if (mode != "speed") {
+            // Shorter quiz when few words reviewed; never padded with unseen.
+            ordered.take(count)
+        } else {
+            // Speed round cycles the reviewed pool (reshuffled each cycle,
+            // no immediate repeat across the boundary) to fill 60 seconds.
+            val out = mutableListOf<Word>()
+            while (out.size < count) {
+                var cycle = if (out.isEmpty()) ordered else ordered.shuffled()
+                if (cycle.size > 1 && out.isNotEmpty() &&
+                    cycle.first().word == out.last().word
+                ) {
+                    cycle = cycle.drop(1) + cycle.first()
+                }
+                out += cycle
+            }
+            out.take(count)
+        }
+    } else {
+        // Brand-new user (nothing reviewed yet): level words, as before,
+        // with any queued/favorited words first.
+        val fallbackPool = when (level) {
+            "ALL", "LEARNING" ->
+                if (store.userLevel in Words.levels) Words.ofLevel(store.userLevel)
+                else Words.all
+            else -> Words.ofLevel(level)
+        }
+        val queued = fallbackPool.filter { store.prog(it) != null }.shuffled()
+        (queued + fallbackPool.shuffled()).distinctBy { it.word }.take(count)
+    }
+
+    // Distractors keep the level personalization.
+    val distractorPool = when (level) {
+        "ALL", "LEARNING" ->
+            if (store.userLevel in Words.levels) Words.ofLevel(store.userLevel)
+            else Words.all
+        else -> Words.ofLevel(level)
+    }
+
+    return targets.mapIndexed { i, w ->
+        var kind = when (mode) {
             "mixed" -> kinds[i % kinds.size]
             "speed" -> listOf("meaning", "listening", "blank")[i % 3]
             else -> mode
         }
-        makeQuestion(pool, w, kind)
+        // Fill-in-blank needs an example containing the word (dictionary
+        // words added to study may not have one); use Meaning instead.
+        if (kind == "blank") {
+            val wordRegex = Regex(
+                "\\b" + Regex.escape(w.word) + "\\b", RegexOption.IGNORE_CASE
+            )
+            if (w.ex.none { wordRegex.containsMatchIn(it) }) kind = "meaning"
+        }
+        makeQuestion(distractorPool, w, kind)
     }
 }
 
@@ -116,10 +217,9 @@ private fun buildQuestions(store: Store, mode: String, level: String): List<Ques
 fun QuizScreen(store: Store, speak: (String, Float) -> Unit) {
     val p = LocalPalette.current
     @Suppress("UNUSED_EXPRESSION") store.version
-    // Quiz defaults to the user's level; chips can change it per session.
-    val quiz = remember {
-        QuizState().apply { level = store.userLevel.ifEmpty { "ALL" } }
-    }
+    // Quiz targets reviewed words across all levels by default (recent/due
+    // first); level chips scope the reviewed pool per session.
+    val quiz = remember { QuizState() }
     val haptics = LocalHapticFeedback.current
     val activity = LocalContext.current as? Activity
 
@@ -242,9 +342,32 @@ private fun QuizSetup(store: Store, quiz: QuizState, onStart: () -> Unit) {
         Column(Modifier.padding(22.dp)) {
             Text("Choose your quest", color = p.text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp)
             Spacer(Modifier.height(8.dp))
+            val reviewedCount = remember(store.version) { reviewedWords(store).size }
+            val scopedCount = remember(store.version, quiz.level) {
+                val reviewed = reviewedWords(store)
+                when (quiz.level) {
+                    "ALL", "LEARNING" -> reviewed.size
+                    else -> reviewed.count { it.level == quiz.level }
+                }
+            }
+            val effectiveCount = if (scopedCount > 0) scopedCount else reviewedCount
             Text(
-                "10 questions, instant feedback, combo bonuses. " +
-                    "Missed words go straight into your review queue.",
+                when {
+                    effectiveCount > 0 -> {
+                        val amount = if (quiz.mode == "speed") "60 seconds of questions"
+                        else "${minOf(10, effectiveCount)} questions"
+                        "$amount from your reviewed words — recent, due and " +
+                            "learning words first. Missed words go straight " +
+                            "into your review queue." +
+                            if (scopedCount == 0 && quiz.level !in listOf("ALL", "LEARNING"))
+                                " No reviewed ${quiz.level} words yet, so all " +
+                                    "your reviewed words are used."
+                            else ""
+                    }
+                    else -> "10 questions, instant feedback, combo bonuses. " +
+                        "Study some words first and your quizzes will be " +
+                        "built from the words you reviewed."
+                },
                 color = p.muted, fontSize = 15.5.sp, lineHeight = 24.sp
             )
             Spacer(Modifier.height(18.dp))
@@ -264,7 +387,6 @@ private fun QuizSetup(store: Store, quiz: QuizState, onStart: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 LqChip("All levels", quiz.level == "ALL") { quiz.level = "ALL" }
-                LqChip("My words", quiz.level == "LEARNING") { quiz.level = "LEARNING" }
                 Words.levels.forEach { lv ->
                     LqChip(lv, quiz.level == lv) { quiz.level = lv }
                 }

@@ -550,6 +550,8 @@ class Store(context: Context) {
         val p = progress.getOrPut(w.word) { Prog() }
         if (p.status != "mastered") p.status = "learning"
         p.due = System.currentTimeMillis() + 10 * 60_000L
+        // Seen in a quiz: counts as reviewed for future quiz targeting.
+        p.last = System.currentTimeMillis()
     }
 
     /** Add a word to the study queue: learning (unless mastered) and due now. */
