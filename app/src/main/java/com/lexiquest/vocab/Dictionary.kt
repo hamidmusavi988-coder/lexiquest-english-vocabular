@@ -715,12 +715,7 @@ private fun DictDetail(
             DashedEmoji(asWord.emoji, 118.dp, 64)
         }
         Spacer(Modifier.height(12.dp))
-        Text(
-            entry.word, color = p.text, fontSize = 40.sp, lineHeight = 44.sp,
-            fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.1).sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
+        FitWordText(entry.word, 40.sp, p.text, Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         Row(
             horizontalArrangement = Arrangement.Center,
@@ -817,9 +812,9 @@ private fun OnlineEntryCard(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            Text(
-                entry.word, color = p.text, fontSize = 32.sp, lineHeight = 36.sp,
-                fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp
+            FitWordText(
+                entry.word, 32.sp, p.text, Modifier.fillMaxWidth(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Start
             )
             if (!entry.phonetic.isNullOrBlank()) {
                 Spacer(Modifier.height(4.dp))

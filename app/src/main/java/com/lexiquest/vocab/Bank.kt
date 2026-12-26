@@ -258,12 +258,7 @@ fun WordDetail(
             DashedEmoji(word.emoji, 118.dp, 64)
         }
         Spacer(Modifier.height(12.dp))
-        Text(
-            word.word, color = p.text, fontSize = 40.sp, lineHeight = 44.sp,
-            fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.1).sp,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
-        )
+        FitWordText(word.word, 40.sp, p.text, Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
         WordMeta(word)
         Spacer(Modifier.height(18.dp))

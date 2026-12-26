@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,9 +34,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -167,6 +173,58 @@ fun DisplayTitle(line1: String, line2: String, small: Boolean = false) {
             line2, color = p.accent, fontSize = if (small) 42.sp else 56.sp,
             lineHeight = if (small) 44.sp else 57.sp,
             fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp
+        )
+    }
+}
+
+/**
+ * Big display word that auto-shrinks to fit its width on one line, so long
+ * words ("groundbreaking") are never clipped at the card edge. Measures the
+ * text at [maxFontSize] and scales down proportionally; only if that would
+ * go below [minFontSize] (very long phrases) does it wrap to two lines.
+ */
+@Composable
+fun FitWordText(
+    text: String,
+    maxFontSize: TextUnit,
+    color: Color,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Center,
+    minFontSize: TextUnit = 17.sp
+) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val maxWidthPx = constraints.maxWidth
+        val measuredWidth = remember(text, maxFontSize) {
+            measurer.measure(
+                text = text,
+                style = TextStyle(
+                    fontSize = maxFontSize,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (maxFontSize.value * -0.028f).sp
+                ),
+                softWrap = false,
+                maxLines = 1
+            ).size.width
+        }
+        val scale = if (measuredWidth > 0 && maxWidthPx > 0) {
+            minOf(1f, maxWidthPx.toFloat() / measuredWidth)
+        } else 1f
+        val fitted = maxFontSize.value * scale
+        val wrap = fitted < minFontSize.value
+        val size = if (wrap) minFontSize else fitted.sp
+        Text(
+            text,
+            color = color,
+            fontSize = size,
+            lineHeight = (size.value * 1.1f).sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (size.value * -0.028f).sp,
+            textAlign = textAlign,
+            maxLines = if (wrap) 2 else 1,
+            softWrap = wrap,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -347,19 +405,24 @@ fun WordMeta(w: Word, center: Boolean = true) {
 }
 
 @Composable
-fun ExampleRow(w: Word, example: String, speak: (String) -> Unit) {
+fun ExampleRow(w: Word, example: String, compact: Boolean = false, speak: (String) -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.Top) {
+    Row(
+        Modifier.padding(vertical = if (compact) 4.dp else 7.dp),
+        verticalAlignment = Alignment.Top
+    ) {
         Box(
-            Modifier.size(34.dp).clip(RoundedCornerShape(5.dp))
+            Modifier.size(if (compact) 28.dp else 34.dp).clip(RoundedCornerShape(5.dp))
                 .background(p.card).border(1.5.dp, p.border, RoundedCornerShape(5.dp))
                 .clickable { speak(example) },
             contentAlignment = Alignment.Center
-        ) { LqIcon("volume", p.text, 15.dp) }
-        Spacer(Modifier.width(11.dp))
+        ) { LqIcon("volume", p.text, if (compact) 13.dp else 15.dp) }
+        Spacer(Modifier.width(if (compact) 9.dp else 11.dp))
         Text(
             highlighted(example, w.word, p.accent),
-            color = p.text, fontSize = 16.5.sp, lineHeight = 24.sp
+            color = p.text,
+            fontSize = if (compact) 15.sp else 16.5.sp,
+            lineHeight = if (compact) 20.sp else 24.sp
         )
     }
 }

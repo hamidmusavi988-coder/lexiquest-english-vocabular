@@ -512,11 +512,7 @@ private fun QuizPlaying(
                     Spacer(Modifier.height(18.dp))
                     DashedEmoji(q.word.emoji, 132.dp, 72)
                     Spacer(Modifier.height(14.dp))
-                    Text(
-                        q.word.word, color = p.text, fontSize = 42.sp, lineHeight = 46.sp,
-                        fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.1).sp,
-                        textAlign = TextAlign.Center
-                    )
+                    FitWordText(q.word.word, 42.sp, p.text, Modifier.fillMaxWidth())
                     Spacer(Modifier.height(6.dp))
                     WordMeta(q.word)
                     Spacer(Modifier.height(14.dp))
