@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -85,10 +84,12 @@ fun buildQueue(store: Store, filter: String): List<Word> {
 }
 
 /**
- * One-screen Study page: no page scrolling. Header, chips and progress are
- * compact and fixed; the flashcard takes all remaining height via weight;
- * the action buttons are pinned at the bottom. Only the card back's inner
- * content may scroll, and only if a definition/examples are unusually long.
+ * One-screen Study page: no page scrolling and no big headline (removed at
+ * the user's request so the card gets the height). Eyebrow, chips and
+ * progress are compact and fixed; the flashcard takes all remaining height
+ * via weight; the action buttons are pinned at the bottom. The card back
+ * compacts itself on short screens instead of scrolling, so definition,
+ * synonyms and both examples stay visible together.
  */
 @Composable
 fun StudyScreen(
@@ -122,17 +123,9 @@ fun StudyScreen(
             .padding(horizontal = 18.dp, vertical = 10.dp)
     ) {
         Eyebrow("layers", "FLASHCARDS · SPACED REPETITION")
-        Spacer(Modifier.height(7.dp))
-        // Compact two-line title (was 42sp + big spacers, which pushed the
-        // card and rating buttons below the fold).
-        Text(
-            "Review. Recall.", color = p.text, fontSize = 30.sp, lineHeight = 32.sp,
-            fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp
-        )
-        Text(
-            "Remember.", color = p.accent, fontSize = 30.sp, lineHeight = 32.sp,
-            fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp
-        )
+        // No "Review. Recall. Remember." headline: the user asked to cut it
+        // so the flashcard gets ~75dp more height and the card back fits
+        // without scrolling/clipping.
         Spacer(Modifier.height(11.dp))
 
         Row(
@@ -389,7 +382,7 @@ fun FlashCard(
         if (!showBack) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 // Emoji area shrinks with the card so everything fits.
-                val emojiBox = (maxHeight - 228.dp).coerceIn(52.dp, 132.dp)
+                val emojiBox = (maxHeight - 215.dp).coerceIn(52.dp, 176.dp)
                 Column(Modifier.fillMaxSize()) {
                     FlashTop(store, word)
                     Spacer(Modifier.height(10.dp))
@@ -420,30 +413,33 @@ fun FlashCard(
                 }
             }
         } else {
-            Column(
+            // Card back: NO internal scrolling (it clipped examples and
+            // scrolled the definition away, which looked like overlap).
+            // On short cards everything compacts a step so definition,
+            // synonyms and both examples fit together.
+            BoxWithConstraints(
                 Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }
             ) {
-                FlashTop(store, word)
-                Spacer(Modifier.height(10.dp))
-                // Inner content only scrolls if definition/examples are
-                // unusually long; the page itself never scrolls.
-                Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState())
-                ) {
+                val dense = maxHeight < 340.dp
+                Column(Modifier.fillMaxSize()) {
+                    FlashTop(store, word)
+                    Spacer(Modifier.height(if (dense) 6.dp else 10.dp))
                     Text(
-                        word.def, color = p.text, fontSize = 21.sp, lineHeight = 28.sp,
+                        word.def, color = p.text,
+                        fontSize = if (dense) 18.sp else 20.sp,
+                        lineHeight = if (dense) 23.sp else 26.sp,
                         fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp
                     )
                     if (word.syn.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(if (dense) 8.dp else 11.dp))
                         Text(
                             "SYNONYMS · TAP TO PEEK", color = p.muted, fontFamily = Mono,
                             fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp
                         )
-                        Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(if (dense) 5.dp else 7.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (dense) 6.dp else 8.dp)
                         ) {
                             word.syn.forEach { s ->
                                 Row(
@@ -454,11 +450,15 @@ fun FlashCard(
                                             preview = lookupSynonymLocal(store, s)
                                             previewNonce++
                                         }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        .padding(
+                                            horizontal = 12.dp,
+                                            vertical = if (dense) 4.dp else 6.dp
+                                        ),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        s, color = p.text, fontSize = 13.5.sp,
+                                        s, color = p.text,
+                                        fontSize = if (dense) 12.5.sp else 13.5.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(Modifier.width(5.dp))
@@ -467,16 +467,17 @@ fun FlashCard(
                             }
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(if (dense) 9.dp else 13.dp))
                     Box(Modifier.fillMaxWidth().height(1.dp).background(p.border))
-                    Spacer(Modifier.height(11.dp))
+                    Spacer(Modifier.height(if (dense) 7.dp else 10.dp))
                     Text(
                         "EXAMPLES", color = p.muted, fontFamily = Mono, fontSize = 11.sp,
                         fontWeight = FontWeight.Bold, letterSpacing = 2.sp
                     )
                     word.ex.forEach { ex ->
-                        ExampleRow(word, ex, compact = true) { speak(it, 1f) }
+                        ExampleRow(word, ex, compact = true, dense = dense) { speak(it, 1f) }
                     }
+                    Spacer(Modifier.weight(1f))
                 }
             }
         }

@@ -405,14 +405,14 @@ fun WordMeta(w: Word, center: Boolean = true) {
 }
 
 @Composable
-fun ExampleRow(w: Word, example: String, compact: Boolean = false, speak: (String) -> Unit) {
+fun ExampleRow(w: Word, example: String, compact: Boolean = false, dense: Boolean = false, speak: (String) -> Unit) {
     val p = LocalPalette.current
     Row(
-        Modifier.padding(vertical = if (compact) 4.dp else 7.dp),
+        Modifier.padding(vertical = if (dense) 3.dp else if (compact) 4.dp else 7.dp),
         verticalAlignment = Alignment.Top
     ) {
         Box(
-            Modifier.size(if (compact) 28.dp else 34.dp).clip(RoundedCornerShape(5.dp))
+            Modifier.size(if (dense) 24.dp else if (compact) 28.dp else 34.dp).clip(RoundedCornerShape(5.dp))
                 .background(p.card).border(1.5.dp, p.border, RoundedCornerShape(5.dp))
                 .clickable { speak(example) },
             contentAlignment = Alignment.Center
@@ -421,8 +421,8 @@ fun ExampleRow(w: Word, example: String, compact: Boolean = false, speak: (Strin
         Text(
             highlighted(example, w.word, p.accent),
             color = p.text,
-            fontSize = if (compact) 15.sp else 16.5.sp,
-            lineHeight = if (compact) 20.sp else 24.sp
+            fontSize = if (dense) 14.sp else if (compact) 15.sp else 16.5.sp,
+            lineHeight = if (dense) 18.sp else if (compact) 20.sp else 24.sp
         )
     }
 }
