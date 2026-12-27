@@ -590,15 +590,21 @@ class Store(context: Context) {
         return true
     }
 
+    /** Mark today as an active day for the streak (study or quiz). */
+    fun recordActivityDay() {
+        rolloverDay()
+        if (streakLast != todayDate) {
+            streakCount = if (streakLast == dayString(-1)) streakCount + 1 else 1
+            streakLast = todayDate
+        }
+    }
+
     fun recordReview() {
         rolloverDay()
         totalReviews++
         todayReviews++
         history[todayDate] = (history[todayDate] ?: 0) + 1
-        if (streakLast != todayDate) {
-            streakCount = if (streakLast == dayString(-1)) streakCount + 1 else 1
-            streakLast = todayDate
-        }
+        recordActivityDay()
     }
 
     /** grade: again | hard | good | easy → XP gained */

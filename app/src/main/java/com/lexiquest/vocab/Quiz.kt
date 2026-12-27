@@ -259,6 +259,7 @@ fun QuizScreen(
             if (pct > store.bestQuiz) store.bestQuiz = pct
             if (pct >= 70) store.confettiTick++
         }
+        if (quiz.questions.isNotEmpty()) store.recordActivityDay()
         store.checkAchievements()
         store.touch()
         quiz.phase = "result"
@@ -713,7 +714,7 @@ private fun QuizResult(quiz: QuizState, onAgain: () -> Unit, onSetup: () -> Unit
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "$msg\n+${quiz.xp} XP earned" +
+                "$msg\n+${quiz.xp} XP earned this quiz (total ${store.xp} XP)" +
                     if (quiz.bestCombo >= 3) " · best combo ×${quiz.bestCombo}" else "",
                 color = p.muted, fontSize = 16.sp, lineHeight = 25.sp
             )

@@ -80,7 +80,11 @@ fun buildQueue(store: Store, filter: String): List<Word> {
         p != null && p.status != "mastered" && !store.isDue(it)
     }.shuffled()
     val mastered = pool.filter { store.prog(it)?.status == "mastered" && !store.isDue(it) }.shuffled()
-    return (due + fresh + learning + mastered).take(20)
+    // Mix: at most half the session is due repeats (Again/Hard from before),
+    // the rest is new words — so a session never feels like yesterday again.
+    val duePart = due.take(10)
+    val rest = (fresh + learning + mastered + due.drop(10)).take(20 - duePart.size)
+    return (duePart + rest).shuffled()
 }
 
 /**
@@ -182,7 +186,7 @@ fun StudyScreen(
                     EmptyState(
                         icon = "trophy",
                         title = "Session complete.",
-                        body = "You reviewed ${session.done} word${if (session.done == 1) "" else "s"} and earned +${session.xp} XP. " +
+                        body = "You reviewed ${session.done} word${if (session.done == 1) "" else "s"} and earned +${session.xp} XP this session (total ${store.xp} XP). " +
                             if (store.todayReviews >= store.goal) "Daily goal reached — excellent work."
                             else "${store.goal - store.todayReviews} more to hit today's goal."
                     ) {
