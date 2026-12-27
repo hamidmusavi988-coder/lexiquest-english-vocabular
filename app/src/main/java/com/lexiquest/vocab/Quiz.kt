@@ -286,6 +286,7 @@ fun QuizScreen(
             quiz.combo = 0
             quiz.mistakes.add(q.word)
             store.markQuizMiss(q.word)
+            store.loseHeart()
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         }
         store.checkAchievements()

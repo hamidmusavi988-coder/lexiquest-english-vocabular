@@ -99,6 +99,13 @@ fun LexiQuestApp(store: Store, speaker: Speaker) {
     // to the Quiz tab show the mode picker as usual.
     var quickQuizPending by remember { mutableStateOf(false) }
     var showPlacement by remember { mutableStateOf(false) }
+    // Hearts gate: entering Study/Quiz needs at least 1 heart. Once inside,
+    // the session can finish even if hearts hit 0; the gate applies again
+    // on the next entry.
+    var practiceAllowed by remember { mutableStateOf(false) }
+    LaunchedEffect(view) {
+        practiceAllowed = if (view == "study" || view == "quiz") store.canPractice() else false
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
 
     // Keep the daily reminder alarm in step with saved settings.
@@ -146,6 +153,9 @@ fun LexiQuestApp(store: Store, speaker: Speaker) {
                     store.touch()
                 }
                 Box(Modifier.weight(1f)) {
+                  if ((view == "study" || view == "quiz") && !practiceAllowed && !store.canPractice()) {
+                    HeartsGate(store) { view = "home" }
+                  } else {
                     when (view) {
                         "home" -> HomeScreen(
                             store,
@@ -169,6 +179,7 @@ fun LexiQuestApp(store: Store, speaker: Speaker) {
                         "dict" -> DictionaryScreen(store, speak) { sheetWord = it }
                         else -> StatsScreen(store) { showPlacement = true }
                     }
+                  }
                 }
                 BottomNav(store, view) { view = it }
             }
@@ -219,6 +230,7 @@ private fun TopBar(store: Store, toggleTheme: () -> Unit) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Pill("flame", p.accent, "${store.streakCount}")
+                Pill("heart", Color(0xFFE0245E), "${store.currentHearts()}")
                 Pill("star", Color(0xFFD9A400), "${store.xp}")
                 Box(
                     Modifier.size(38.dp).clip(RoundedCornerShape(4.dp))
@@ -380,5 +392,88 @@ private fun ConfettiOverlay(tick: Int) {
                 )
             }
         }
+    }
+}
+
+/**
+ * Shown when hearts are 0 and the user tries to practice (Duolingo-style):
+ * watch a rewarded ad to refill all hearts, or wait for the timed refill.
+ * Browsing Words/Dictionary/Stats stays free — only practice is gated.
+ */
+@Composable
+private fun HeartsGate(store: Store, goHome: () -> Unit) {
+    val p = LocalPalette.current
+    @Suppress("UNUSED_EXPRESSION") store.version
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val activity = context as? android.app.Activity
+    val left = store.rewardedLeft()
+    val ready = AdsManager.rewardedReady
+    val waitMs = store.millisToNextHeart()
+    val waitText = run {
+        val mins = (waitMs / 60_000L).toInt()
+        if (mins >= 60) "${mins / 60}h ${mins % 60}m" else "${maxOf(mins, 1)}m"
+    }
+    LaunchedEffect(Unit) { AdsManager.ensureRewardedLoaded(context) }
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(Store.MAX_HEARTS) {
+                LqIcon("heart", p.muted, 30.dp)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "Out of hearts",
+            color = p.text, fontFamily = Serif, fontSize = 30.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            "Practice needs hearts. A wrong answer or \u201CAgain\u201D costs one. " +
+                "Watch a short ad to refill all ${Store.MAX_HEARTS} hearts and earn " +
+                "+${Store.REWARDED_XP} XP, or wait $waitText for the next free heart.",
+            color = p.muted, fontSize = 15.sp, lineHeight = 22.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        Spacer(Modifier.height(22.dp))
+        LqButton(
+            when {
+                left <= 0 -> "Ad limit reached today"
+                ready -> "Watch ad · refill hearts"
+                else -> "Ad loading\u2026"
+            },
+            if (left > 0 && ready) BtnKind.Primary else BtnKind.Ghost,
+            icon = "play",
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (left <= 0 || activity == null) return@LqButton
+            if (!ready) {
+                AdsManager.ensureRewardedLoaded(context)
+                store.toast = "Ad is still loading — try again in a moment"
+                return@LqButton
+            }
+            AdsManager.showRewarded(
+                activity,
+                onReward = {
+                    if (store.grantRewardedRefill()) {
+                        store.confettiTick++
+                        store.toast = "Hearts refilled · +${Store.REWARDED_XP} XP"
+                    }
+                },
+                onUnavailable = {
+                    store.toast = "Ad not ready yet — try again in a moment"
+                }
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        LqButton("Back to Home", BtnKind.Ghost, modifier = Modifier.fillMaxWidth()) { goHome() }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Words and Dictionary stay free to browse.",
+            color = p.muted, fontFamily = Mono, fontSize = 11.sp
+        )
     }
 }

@@ -271,6 +271,10 @@ class Store(context: Context) {
     var rewardedDate = ""
     var rewardedToday = 0
 
+    /* ── hearts (Duolingo-style practice energy) ── */
+    var hearts = MAX_HEARTS
+    var heartsUpdatedAt = 0L   // when the current refill timer started
+
     /** Transient UI signals */
     var toast by androidx.compose.runtime.mutableStateOf<String?>(null)
     var confettiTick by mutableIntStateOf(0)
@@ -314,6 +318,8 @@ class Store(context: Context) {
         firstBreakDone = o.optBoolean("firstBreakDone", false)
         rewardedDate = o.optString("rewardedDate", "")
         rewardedToday = o.optInt("rewardedToday", 0).coerceAtLeast(0)
+        hearts = o.optInt("hearts", MAX_HEARTS).coerceIn(0, MAX_HEARTS)
+        heartsUpdatedAt = o.optLong("heartsUpdatedAt", 0L)
         o.optJSONObject("streak")?.let {
             streakCount = it.optInt("count", 0)
             streakLast = it.optString("last", "")
@@ -385,6 +391,8 @@ class Store(context: Context) {
         o.put("firstBreakDone", firstBreakDone)
         o.put("rewardedDate", rewardedDate)
         o.put("rewardedToday", rewardedToday)
+        o.put("hearts", hearts)
+        o.put("heartsUpdatedAt", heartsUpdatedAt)
         o.put("designV2", 1)
         o.put("streak", JSONObject().put("count", streakCount).put("last", streakLast))
         o.put("today", JSONObject().put("date", todayDate).put("reviews", todayReviews))
@@ -537,6 +545,51 @@ class Store(context: Context) {
         return true
     }
 
+    /** Hearts right now, applying time-based refill (+1 per [HEART_REFILL_MS]). */
+    fun currentHearts(): Int {
+        if (hearts >= MAX_HEARTS) return MAX_HEARTS
+        if (heartsUpdatedAt <= 0L) { heartsUpdatedAt = System.currentTimeMillis(); return hearts }
+        val gained = ((System.currentTimeMillis() - heartsUpdatedAt) / HEART_REFILL_MS).toInt()
+        if (gained > 0) {
+            hearts = (hearts + gained).coerceAtMost(MAX_HEARTS)
+            heartsUpdatedAt = if (hearts >= MAX_HEARTS) 0L
+                else heartsUpdatedAt + gained * HEART_REFILL_MS
+            save()
+        }
+        return hearts
+    }
+
+    fun canPractice(): Boolean = currentHearts() > 0
+
+    /** Milliseconds until the next heart refills (0 when full). */
+    fun millisToNextHeart(): Long {
+        if (currentHearts() >= MAX_HEARTS) return 0L
+        return (heartsUpdatedAt + HEART_REFILL_MS - System.currentTimeMillis()).coerceAtLeast(0L)
+    }
+
+    /** Lose one heart (wrong quiz answer / "Again" in Study). */
+    fun loseHeart() {
+        if (currentHearts() <= 0) return
+        if (hearts >= MAX_HEARTS) heartsUpdatedAt = System.currentTimeMillis()
+        hearts--
+    }
+
+    /**
+     * Refill all hearts from a rewarded ad. Call ONLY from the ad reward
+     * callback. Shares the daily rewarded cap; also grants the +50 XP the
+     * ad unit is configured for. Returns false if the cap is hit.
+     */
+    fun grantRewardedRefill(): Boolean {
+        if (rewardedLeft() <= 0) return false
+        rewardedToday++
+        hearts = MAX_HEARTS
+        heartsUpdatedAt = 0L
+        addXp(REWARDED_XP)
+        checkAchievements()
+        touch()
+        return true
+    }
+
     fun recordReview() {
         rolloverDay()
         totalReviews++
@@ -556,7 +609,7 @@ class Store(context: Context) {
         p.reps++
         p.last = now
         val gained = when (grade) {
-            "again" -> { p.interval = 0; p.due = now + 10 * 60_000L; p.status = "learning"; 2 }
+            "again" -> { p.interval = 0; p.due = now + 10 * 60_000L; p.status = "learning"; loseHeart(); 2 }
             "hard" -> { p.interval = 1; p.due = now + day; p.status = "learning"; 6 }
             "good" -> {
                 p.interval = 3; p.due = now + 3 * day
@@ -642,6 +695,7 @@ class Store(context: Context) {
         quizAnswered = 0; quizCorrect = 0; bestQuiz = 0; bestSpeed = 0
         totalReviews = 0
         rewardedDate = ""; rewardedToday = 0
+        hearts = MAX_HEARTS; heartsUpdatedAt = 0L
         theme = keepTheme; accent = keepAccent; goal = keepGoal
         touch()
     }
@@ -651,5 +705,7 @@ class Store(context: Context) {
         const val KEY = "state-v1"
         const val REWARDED_XP = 50
         const val REWARDED_DAILY_CAP = 5
+        const val MAX_HEARTS = 5
+        const val HEART_REFILL_MS = 4 * 60 * 60 * 1000L  // +1 heart every 4 hours
     }
 }
