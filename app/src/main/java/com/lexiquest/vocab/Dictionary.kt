@@ -739,6 +739,8 @@ private fun DictDetail(
         }
         Spacer(Modifier.height(20.dp))
         Text(entry.def, color = p.text, fontSize = 21.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))
+        TranslateMeaning(store, entry.def, entry.ex)
         if (entry.syn.isNotEmpty()) {
             Spacer(Modifier.height(13.dp))
             Row(

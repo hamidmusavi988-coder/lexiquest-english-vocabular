@@ -17,8 +17,8 @@ android {
         applicationId = "com.lexiquest.vocab"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "2.8.1"
+        versionCode = 24
+        versionName = "2.9.0"
     }
 
     signingConfigs {
@@ -80,4 +80,6 @@ dependencies {
     // AdMob ads + UMP consent (Google Play requirement for EEA/UK users)
     implementation("com.google.android.gms:play-services-ads:24.4.0")
     implementation("com.google.android.ump:user-messaging-platform:3.1.0")
+    // On-device translation of word meanings (ML Kit, language packs on demand)
+    implementation("com.google.mlkit:translate:17.0.3")
 }

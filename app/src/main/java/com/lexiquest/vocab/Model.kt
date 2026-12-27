@@ -264,6 +264,7 @@ class Store(context: Context) {
     var reminderEnabled = false
     var reminderHour = 19
     var reminderMinute = 0
+    var translateLang = ""   // ML Kit language code for meaning translation
 
     /* ── ads ── */
     /** False until the first study/quiz break completes; no interstitial before that. */
@@ -315,6 +316,7 @@ class Store(context: Context) {
         reminderEnabled = o.optBoolean("reminderEnabled", false)
         reminderHour = o.optInt("reminderHour", 19).coerceIn(0, 23)
         reminderMinute = o.optInt("reminderMinute", 0).coerceIn(0, 59)
+        translateLang = o.optString("translateLang", "")
         firstBreakDone = o.optBoolean("firstBreakDone", false)
         rewardedDate = o.optString("rewardedDate", "")
         rewardedToday = o.optInt("rewardedToday", 0).coerceAtLeast(0)
@@ -388,6 +390,7 @@ class Store(context: Context) {
         o.put("reminderEnabled", reminderEnabled)
         o.put("reminderHour", reminderHour)
         o.put("reminderMinute", reminderMinute)
+        o.put("translateLang", translateLang)
         o.put("firstBreakDone", firstBreakDone)
         o.put("rewardedDate", rewardedDate)
         o.put("rewardedToday", rewardedToday)

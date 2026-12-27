@@ -269,6 +269,8 @@ fun WordDetail(
         }
         Spacer(Modifier.height(20.dp))
         Text(word.def, color = p.text, fontSize = 21.sp, lineHeight = 29.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))
+        TranslateMeaning(store, word.def, word.ex.firstOrNull() ?: "")
         if (word.syn.isNotEmpty()) {
             Spacer(Modifier.height(13.dp))
             Row(
