@@ -348,7 +348,7 @@ fun QuizScreen(
                     )
                 }
             }
-            else -> QuizResult(quiz, onAgain = { start() }, onSetup = { quiz.phase = "setup" })
+            else -> QuizResult(quiz, store.xp, onAgain = { start() }, onSetup = { quiz.phase = "setup" })
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -679,7 +679,7 @@ private fun OptionRow(opt: String, q: Question, picked: String?, onClick: () -> 
 }
 
 @Composable
-private fun QuizResult(quiz: QuizState, onAgain: () -> Unit, onSetup: () -> Unit) {
+private fun QuizResult(quiz: QuizState, totalXp: Int, onAgain: () -> Unit, onSetup: () -> Unit) {
     val p = LocalPalette.current
     val total = quiz.questions.size.coerceAtLeast(1)
     val pct = if (quiz.speed) 0 else quiz.score * 100 / total
@@ -714,7 +714,7 @@ private fun QuizResult(quiz: QuizState, onAgain: () -> Unit, onSetup: () -> Unit
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "$msg\n+${quiz.xp} XP earned this quiz (total ${store.xp} XP)" +
+                "$msg\n+${quiz.xp} XP earned this quiz (total $totalXp XP)" +
                     if (quiz.bestCombo >= 3) " · best combo ×${quiz.bestCombo}" else "",
                 color = p.muted, fontSize = 16.sp, lineHeight = 25.sp
             )
