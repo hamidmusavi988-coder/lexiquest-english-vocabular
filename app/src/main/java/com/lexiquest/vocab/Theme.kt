@@ -44,8 +44,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/* Editorial paper design: cream grid, ink type, coral accent, yellow
-   highlights, monospace labels, hairline rules, flat panels. */
+/* Oxford dictionary design: navy leather, gold serif, ivory paper,
+   classic academic panels matching the LexiBeacon icon. */
 
 data class Palette(
     val dark: Boolean,
@@ -69,8 +69,8 @@ data class Palette(
     val grid: Color
 )
 
-val Yellow = Color(0xFFFFD21F)
-val BrandBlue = Color(0xFF1D9BBF)
+val Yellow = Color(0xFFC9A227)
+val BrandBlue = Color(0xFF12244A)
 val LevelColors = mapOf(
     "A1" to Color(0xFF177A45), "A2" to Color(0xFF0F7D7E), "B1" to Color(0xFF1D6FC1),
     "B2" to Color(0xFF4F46C8), "C1" to Color(0xFF7C3FBF), "C2" to Color(0xFFD63A2A)
@@ -82,25 +82,25 @@ fun palette(dark: Boolean, accentName: String): Palette {
         "sunset" -> Color(0xFFE86A10)
         "rose" -> Color(0xFFD6336C)
         "violet" -> Color(0xFF7048C9)
-        else -> Color(0xFFF04E36)
+        else -> Color(0xFFA67C1A)
     }
     return if (!dark) Palette(
         dark = false, accent = accent,
-        bg = Color(0xFFF6F3EA), paper = Color(0xFFFBF9F2), card = Color(0xFFFFFDF6),
-        panel = Color(0xFF171713), panel2 = Color(0xFF23231E),
-        panelText = Color(0xFFF6F3EA), panelMuted = Color(0xFFB3AC99),
-        text = Color(0xFF16150F), muted = Color(0xFF6F6A5A),
-        border = Color(0xFFDDD5C2), ink = Color(0xFF16150F),
+        bg = Color(0xFFF7F2E7), paper = Color(0xFFFCF8EE), card = Color(0xFFFFFCF4),
+        panel = Color(0xFF0A1730), panel2 = Color(0xFF12244A),
+        panelText = Color(0xFFF7F2E7), panelMuted = Color(0xFFC9BFA3),
+        text = Color(0xFF0A1730), muted = Color(0xFF6E6752),
+        border = Color(0xFFD8CBA8), ink = Color(0xFF0A1730),
         good = Color(0xFF177A45), goodBg = Color(0xFFE2F2E6),
         bad = Color(0xFFD63A2A), badBg = Color(0xFFFBE7E2),
         warn = Color(0xFFB96F06), grid = Color(0x0E16150F)
     ) else Palette(
-        dark = true, accent = accent,
-        bg = Color(0xFF131311), paper = Color(0xFF171714), card = Color(0xFF1C1C18),
-        panel = Color(0xFF0C0C0A), panel2 = Color(0xFF1E1E19),
-        panelText = Color(0xFFF2EFE2), panelMuted = Color(0xFFA29A86),
-        text = Color(0xFFF2EFE2), muted = Color(0xFFA29A86),
-        border = Color(0xFF35332A), ink = Color(0xFFF2EFE2),
+        dark = true, accent = if (accentName == "indigo" || accentName.isEmpty()) Color(0xFFC9A227) else accent,
+        bg = Color(0xFF081226), paper = Color(0xFF0A1730), card = Color(0xFF12244A),
+        panel = Color(0xFF050D1E), panel2 = Color(0xFF0E1E3D),
+        panelText = Color(0xFFF7F2E7), panelMuted = Color(0xFFC9BFA3),
+        text = Color(0xFFF7F2E7), muted = Color(0xFFB9AE93),
+        border = Color(0xFF33477A), ink = Color(0xFFC9A227),
         good = Color(0xFF3CB371), goodBg = Color(0xFF17301F),
         bad = Color(0xFFFF6A55), badBg = Color(0xFF3A1D17),
         warn = Color(0xFFE8A33D), grid = Color(0x0DF2EFE2)
@@ -109,6 +109,7 @@ fun palette(dark: Boolean, accentName: String): Palette {
 
 val LocalPalette = compositionLocalOf { palette(false, "indigo") }
 val Mono = FontFamily.Monospace
+val Serif = FontFamily.Serif
 
 @Composable
 fun GridBackground(p: Palette) {
@@ -129,22 +130,12 @@ fun GridBackground(p: Palette) {
 
 @Composable
 fun LogoBars(height: Dp = 24.dp) {
-    Canvas(Modifier.size(width = 27.dp, height = height)) {
-        val colors = listOf(Color(0xFFF04E36), BrandBlue, Yellow)
-        val barW = size.width / 3.6f
-        val skew = size.height * 0.22f
-        colors.forEachIndexed { i, c ->
-            val left = i * (barW + 3.dp.toPx() * 0.6f)
-            val path = Path().apply {
-                moveTo(left + skew, 0f)
-                lineTo(left + skew + barW, 0f)
-                lineTo(left + barW, size.height)
-                lineTo(left, size.height)
-                close()
-            }
-            drawPath(path, c)
-        }
-    }
+    val p = LocalPalette.current
+    Text(
+        "L", color = if (p.dark) Color(0xFFC9A227) else Color(0xFFA67C1A),
+        fontFamily = Serif, fontWeight = FontWeight.Bold,
+        fontSize = (height.value * 1.15f).sp, lineHeight = height.value.sp
+    )
 }
 
 @Composable
@@ -165,12 +156,12 @@ fun DisplayTitle(line1: String, line2: String, small: Boolean = false) {
     val p = LocalPalette.current
     Column {
         Text(
-            line1, color = p.text, fontSize = if (small) 42.sp else 56.sp,
+            line1, color = p.text, fontFamily = Serif, fontSize = if (small) 42.sp else 56.sp,
             lineHeight = if (small) 44.sp else 57.sp,
             fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp
         )
         Text(
-            line2, color = p.accent, fontSize = if (small) 42.sp else 56.sp,
+            line2, color = p.accent, fontFamily = Serif, fontSize = if (small) 42.sp else 56.sp,
             lineHeight = if (small) 44.sp else 57.sp,
             fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.4).sp
         )
@@ -199,6 +190,7 @@ fun FitWordText(
             measurer.measure(
                 text = text,
                 style = TextStyle(
+                    fontFamily = Serif,
                     fontSize = maxFontSize,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (maxFontSize.value * -0.028f).sp
@@ -216,6 +208,7 @@ fun FitWordText(
         Text(
             text,
             color = color,
+            fontFamily = Serif,
             fontSize = size,
             lineHeight = (size.value * 1.1f).sp,
             fontWeight = FontWeight.ExtraBold,
@@ -256,7 +249,7 @@ fun LqButton(
 ) {
     val p = LocalPalette.current
     val (bg, fg, borderColor) = when (kind) {
-        BtnKind.Primary -> Triple(Yellow, Color(0xFF16150F), Yellow)
+        BtnKind.Primary -> Triple(Yellow, Color(0xFF0A1730), Yellow)
         BtnKind.Accent -> Triple(p.accent, Color.White, p.accent)
         BtnKind.Ghost -> Triple(p.card, p.text, p.ink)
         BtnKind.OutlineLight -> Triple(Color.Transparent, p.panelText, Color(0xFF55534A))
@@ -281,7 +274,7 @@ fun LqButton(
         if (badge != null) {
             Spacer(Modifier.width(9.dp))
             Box(
-                Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFF16150F))
+                Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFF0A1730))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(badge, color = Yellow, fontFamily = Mono, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)

@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -291,6 +292,13 @@ fun StatsScreen(store: Store, onRetakePlacement: () -> Unit = {}) {
                         resetArmed = false
                         store.toast = "Progress reset. Fresh quest."
                     }
+                }
+                Spacer(Modifier.height(12.dp))
+                val uriHandler = LocalUriHandler.current
+                LqButton(
+                    "Privacy policy", BtnKind.Ghost, modifier = Modifier.fillMaxWidth()
+                ) {
+                    uriHandler.openUri("https://hamidmusavi988-coder.github.io/lexiquest-english-vocabular/privacy.html")
                 }
                 Spacer(Modifier.height(12.dp))
                 Text(
