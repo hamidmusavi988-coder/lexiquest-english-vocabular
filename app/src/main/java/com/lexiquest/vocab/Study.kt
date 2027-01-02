@@ -54,12 +54,45 @@ import kotlinx.coroutines.withContext
 class StudySession {
     val queue = mutableStateListOf<Word>()
     var idx by mutableIntStateOf(0)
-    var done by mutableIntStateOf(0)
+    /** Every rating counts as a review, including "Again" repeats. */
+    var rated by mutableIntStateOf(0)
+    var againCount by mutableIntStateOf(0)
+    var hardCount by mutableIntStateOf(0)
+    var goodCount by mutableIntStateOf(0)
+    var easyCount by mutableIntStateOf(0)
+    /** Skips are not reviews and never inflate the reviewed count. */
+    var skipped by mutableIntStateOf(0)
+    var masteredThisSession by mutableIntStateOf(0)
+    var combo by mutableIntStateOf(0)
+    var bestCombo by mutableIntStateOf(0)
+    val uniqueWords = mutableSetOf<String>()
     var xp by mutableIntStateOf(0)
     var flipped by mutableStateOf(false)
     var started by mutableStateOf(false)
     val current: Word? get() = queue.getOrNull(idx)
     val finished: Boolean get() = started && idx >= queue.size
+    /** Share of ratings recalled strongly (Good or Easy), 0..100. */
+    val strongRecallPct: Int
+        get() = if (rated == 0) 0 else (goodCount + easyCount) * 100 / rated
+
+    fun reset(words: List<Word>) {
+        queue.clear()
+        queue.addAll(words)
+        idx = 0
+        rated = 0
+        againCount = 0
+        hardCount = 0
+        goodCount = 0
+        easyCount = 0
+        skipped = 0
+        masteredThisSession = 0
+        combo = 0
+        bestCombo = 0
+        uniqueWords.clear()
+        xp = 0
+        flipped = false
+        started = true
+    }
 }
 
 fun buildQueue(store: Store, filter: String): List<Word> {
@@ -112,13 +145,7 @@ fun StudyScreen(
     val haptics = LocalHapticFeedback.current
 
     LaunchedEffect(filter, sessionKey) {
-        session.queue.clear()
-        session.queue.addAll(buildQueue(store, filter))
-        session.idx = 0
-        session.done = 0
-        session.xp = 0
-        session.flipped = false
-        session.started = true
+        session.reset(buildQueue(store, filter))
     }
 
     val counts = store.counts()
@@ -152,13 +179,13 @@ fun StudyScreen(
             Box(Modifier.weight(1f)) {
                 LqProgress(
                     if (session.queue.isEmpty()) 0f
-                    else session.done.toFloat() / session.queue.size,
+                    else session.idx.toFloat() / session.queue.size,
                     p.accent, p.border
                 )
             }
             Spacer(Modifier.width(13.dp))
             Text(
-                "${session.done} / ${session.queue.size}",
+                "${session.idx} / ${session.queue.size}",
                 color = p.muted, fontFamily = Mono, fontSize = 12.5.sp, fontWeight = FontWeight.Bold
             )
         }
@@ -183,29 +210,84 @@ fun StudyScreen(
             }
             session.finished -> {
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    EmptyState(
-                        icon = "trophy",
-                        title = "Session complete.",
-                        body = "You reviewed ${session.done} word${if (session.done == 1) "" else "s"} and earned +${session.xp} XP this session (total ${store.xp} XP). " +
-                            if (store.todayReviews >= store.goal) "Daily goal reached — excellent work."
-                            else "${store.goal - store.todayReviews} more to hit today's goal."
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            LqButton(
-                                "Study 20 more", BtnKind.Primary, icon = "rotate",
-                                modifier = Modifier.fillMaxWidth()
-                            ) { sessionKey++ }
-                            LqButton(
-                                "Take a quiz", BtnKind.Ghost, icon = "zap",
-                                modifier = Modifier.fillMaxWidth()
-                            ) { goQuiz() }
+                    CardBox(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(22.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier.size(52.dp).clip(RoundedCornerShape(8.dp))
+                                        .background(Yellow),
+                                    contentAlignment = Alignment.Center
+                                ) { LqIcon("trophy", Color(0xFF0A1730), 26.dp) }
+                                Spacer(Modifier.width(14.dp))
+                                Column {
+                                    Text(
+                                        when {
+                                            session.rated == 0 -> "Session ended."
+                                            session.againCount == 0 && session.skipped == 0 ->
+                                                "Perfect session."
+                                            else -> "Session complete."
+                                        },
+                                        color = p.text, fontSize = 25.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = (-0.7).sp
+                                    )
+                                    Text(
+                                        "+${session.xp} XP this session · total ${store.xp} XP",
+                                        color = p.accent, fontFamily = Mono, fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                SessionStat("${session.rated}", "Reviewed", Modifier.weight(1f))
+                                SessionStat(
+                                    "${session.strongRecallPct}%", "Strong recall",
+                                    Modifier.weight(1f)
+                                )
+                                SessionStat("${session.bestCombo}", "Best combo", Modifier.weight(1f))
+                            }
+                            Spacer(Modifier.height(14.dp))
+                            Text(
+                                buildString {
+                                    append("${session.uniqueWords.size} unique word")
+                                    append(if (session.uniqueWords.size == 1) "" else "s")
+                                    if (session.masteredThisSession > 0) {
+                                        append(" · ${session.masteredThisSession} newly mastered")
+                                    }
+                                    if (session.againCount > 0) {
+                                        append(" · ${session.againCount} to revisit soon")
+                                    }
+                                    if (session.skipped > 0) {
+                                        append(" · ${session.skipped} skipped (not counted)")
+                                    }
+                                    append(". ")
+                                    append(
+                                        if (store.todayReviews >= store.goal)
+                                            "Daily goal reached — excellent work."
+                                        else "${store.goal - store.todayReviews} more to hit today's goal."
+                                    )
+                                },
+                                color = p.muted, fontSize = 14.5.sp, lineHeight = 21.sp
+                            )
+                            Spacer(Modifier.height(16.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                LqButton(
+                                    "Study 20 more", BtnKind.Primary, icon = "rotate",
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { sessionKey++ }
+                                LqButton(
+                                    "Take a quiz", BtnKind.Ghost, icon = "zap",
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { goQuiz() }
+                            }
                         }
                     }
                 }
                 // Natural break: confetti + (capped) interstitial ad, once
                 // per session and only if words were actually reviewed.
                 LaunchedEffect(session.finished, sessionKey) {
-                    if (session.finished && session.done > 0 &&
+                    if (session.finished && session.rated > 0 &&
                         adShownForSession != sessionKey
                     ) {
                         adShownForSession = sessionKey
@@ -226,33 +308,62 @@ fun StudyScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 if (session.flipped) {
+                    fun handleRating(grade: String) {
+                        val wasMastered = store.prog(w)?.status == "mastered"
+                        session.xp += store.rate(w, grade)
+                        session.rated++
+                        session.uniqueWords.add(w.word)
+                        if (!wasMastered && store.prog(w)?.status == "mastered") {
+                            session.masteredThisSession++
+                        }
+                        when (grade) {
+                            "again" -> {
+                                session.againCount++
+                                session.combo = 0
+                                // Counts as reviewed now, and returns later
+                                // in this same session for another try.
+                                val insertAt = minOf(session.queue.size, session.idx + 4)
+                                session.queue.add(insertAt, w)
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            "hard" -> { session.hardCount++; session.combo = 0 }
+                            "good" -> {
+                                session.goodCount++
+                                session.combo++
+                                if (session.combo > session.bestCombo) {
+                                    session.bestCombo = session.combo
+                                }
+                            }
+                            else -> {
+                                session.easyCount++
+                                session.combo++
+                                if (session.combo > session.bestCombo) {
+                                    session.bestCombo = session.combo
+                                }
+                            }
+                        }
+                        session.idx++
+                        session.flipped = false
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         SrsButton("Again", "10 min", p.accent, Color.White, Modifier.weight(1f)) {
-                            val gained = store.rate(w, "again")
-                            session.xp += gained
-                            // Re-queue later in the same session
-                            val insertAt = minOf(session.queue.size, session.idx + 4)
-                            session.queue.add(insertAt, w)
-                            session.idx++
-                            session.flipped = false
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            handleRating("again")
                         }
                         SrsButton("Hard", "1 day", Yellow, Color(0xFF16150F), Modifier.weight(1f)) {
-                            session.xp += store.rate(w, "hard")
-                            session.done++; session.idx++; session.flipped = false
+                            handleRating("hard")
                         }
                         SrsButton("Good", "3 days", p.ink, p.bg, Modifier.weight(1f)) {
-                            session.xp += store.rate(w, "good")
-                            session.done++; session.idx++; session.flipped = false
+                            handleRating("good")
                         }
                         SrsButton("Easy", "7 days", BrandBlue, Color.White, Modifier.weight(1f)) {
-                            session.xp += store.rate(w, "easy")
-                            session.done++; session.idx++; session.flipped = false
+                            handleRating("easy")
                         }
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         LqButton("Skip", BtnKind.Ghost, icon = "skip", modifier = Modifier.weight(1f)) {
+                            session.skipped++
+                            session.combo = 0
                             session.idx++
                             session.flipped = false
                         }
@@ -263,6 +374,28 @@ fun StudyScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SessionStat(number: String, label: String, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Column(
+        modifier.clip(RoundedCornerShape(8.dp)).background(p.paper)
+            .border(1.dp, p.border, RoundedCornerShape(8.dp))
+            .padding(vertical = 12.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            number, color = p.text, fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            label.uppercase(), color = p.muted, fontFamily = Mono,
+            fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
@@ -341,6 +474,7 @@ fun FlashCard(
 
     // Synonym preview: tapping a synonym chip on the back shows that word
     // for 5 seconds, then returns to the word being studied.
+    var hintShown by remember(word.word) { mutableStateOf(false) }
     var preview by remember { mutableStateOf<SynPreview?>(null) }
     var previewNonce by remember { mutableIntStateOf(0) }
 
@@ -407,6 +541,23 @@ fun FlashCard(
                         Spacer(Modifier.width(10.dp))
                         AudioButton("Slow", main = false) { speak(word.word, 0.55f) }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    val letters = word.word.count { it.isLetter() }
+                    Text(
+                        if (hintShown)
+                            "HINT · STARTS WITH “${word.word.firstOrNull()?.uppercase() ?: ""}” · $letters LETTERS" +
+                                if (word.syn.isNotEmpty())
+                                    " · CLOSE TO “${word.syn.first().uppercase()}”"
+                                else ""
+                        else "NEED A HINT? TAP HERE",
+                        color = if (hintShown) p.accent else p.muted,
+                        fontFamily = Mono, fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable { hintShown = !hintShown }
+                            .padding(vertical = 6.dp)
+                    )
                     Spacer(Modifier.weight(1f))
                     Text(
                         "TAP CARD TO REVEAL MEANING",

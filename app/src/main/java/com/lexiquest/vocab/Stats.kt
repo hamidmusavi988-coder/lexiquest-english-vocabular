@@ -99,6 +99,46 @@ fun StatsScreen(store: Store, onRetakePlacement: () -> Unit = {}) {
         }
 
         Spacer(Modifier.height(12.dp))
+        /* Learning insights derived from real progress records. */
+        CardBox(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp)) {
+                Text(
+                    "LEARNING INSIGHTS", color = p.accent, fontFamily = Mono,
+                    fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                val reviewedWords = counts.mastered + counts.learning
+                val masteryPct = if (reviewedWords == 0) 0
+                    else counts.mastered * 100 / reviewedWords
+                val strongest = Words.levels.maxByOrNull { store.levelCounts(it).mastered }
+                val nextAchievement = ACHIEVEMENTS.firstOrNull { it.id !in store.achievements }
+                InsightRow(
+                    "Mastery rate",
+                    if (reviewedWords == 0) "Review a word to begin"
+                    else "$masteryPct% of $reviewedWords studied words mastered"
+                )
+                InsightRow(
+                    "Strongest level",
+                    if (strongest == null || store.levelCounts(strongest).mastered == 0)
+                        "No mastered words yet"
+                    else "$strongest · ${store.levelCounts(strongest).mastered} mastered"
+                )
+                InsightRow(
+                    "Daily challenges",
+                    "${store.challengesCompleted} completed" +
+                        if (store.dailyChallengeClaimed()) " · today's claimed"
+                        else if (store.dailyChallengeDone()) " · today's bonus waiting on Home"
+                        else " · ${store.todayReviews}/${store.goal} reviews today"
+                )
+                InsightRow(
+                    "Next achievement",
+                    nextAchievement?.let { "${it.title} — ${it.desc}" }
+                        ?: "Every achievement unlocked"
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
         CardBox(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 Words.levels.forEach { lv ->
@@ -315,6 +355,26 @@ fun StatsScreen(store: Store, onRetakePlacement: () -> Unit = {}) {
             }
         }
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun InsightRow(label: String, value: String) {
+    val p = LocalPalette.current
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label.uppercase(), color = p.muted, fontFamily = Mono,
+            fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp,
+            modifier = Modifier.weight(0.42f)
+        )
+        Text(
+            value, color = p.text, fontSize = 14.sp, lineHeight = 19.sp,
+            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(0.58f)
+        )
     }
 }
 

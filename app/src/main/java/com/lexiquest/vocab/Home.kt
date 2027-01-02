@@ -130,6 +130,75 @@ fun HomeScreen(
             StatMini("${counts.due}", "Due now", Modifier.weight(1f))
         }
 
+        Spacer(Modifier.height(14.dp))
+        /* Daily challenge: earned XP only, claimed once per day. */
+        CardBox(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(8.dp))
+                            .background(Yellow),
+                        contentAlignment = Alignment.Center
+                    ) { LqIcon("target", androidx.compose.ui.graphics.Color(0xFF0A1730), 23.dp) }
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "DAILY CHALLENGE", color = p.accent, fontFamily = Mono,
+                            fontSize = 10.5.sp, fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.8.sp
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "Review ${store.goal} words today",
+                            color = p.text, fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp
+                        )
+                    }
+                    Text(
+                        "+${Store.DAILY_CHALLENGE_XP} XP", color = p.accent,
+                        fontFamily = Mono, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                LqProgress(
+                    (store.todayReviews.toFloat() / store.goal.coerceAtLeast(1))
+                        .coerceIn(0f, 1f),
+                    Yellow, p.border, 8.dp
+                )
+                Spacer(Modifier.height(9.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "${store.todayReviews} / ${store.goal} reviewed today",
+                        color = p.muted, fontFamily = Mono, fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    when {
+                        store.dailyChallengeClaimed() -> Text(
+                            "CLAIMED ✓", color = p.accent, fontFamily = Mono,
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold
+                        )
+                        store.dailyChallengeDone() -> LqButton(
+                            "Claim +${Store.DAILY_CHALLENGE_XP} XP", BtnKind.Primary
+                        ) {
+                            if (store.claimDailyChallenge()) {
+                                store.confettiTick++
+                                store.toast = "Daily challenge complete: +${Store.DAILY_CHALLENGE_XP} XP"
+                            }
+                        }
+                        else -> Text(
+                            "${store.goal - store.todayReviews} TO GO",
+                            color = p.muted, fontFamily = Mono, fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
         if (store.userLevel.isNotEmpty()) {
             SectionTitle("01", "For you")
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -215,6 +284,15 @@ fun HomeScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(wotd.def, color = p.muted, fontSize = 15.5.sp, lineHeight = 23.sp)
+                    wotd.ex.firstOrNull { it.isNotBlank() }?.let { example ->
+                        Spacer(Modifier.height(9.dp))
+                        Text(
+                            "USE IT TODAY · “$example”",
+                            color = p.accent, fontSize = 13.5.sp, lineHeight = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { speak(example, 0.9f) }
+                        )
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
                 Box(
