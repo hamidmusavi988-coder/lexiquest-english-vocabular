@@ -204,7 +204,11 @@ val ACHIEVEMENTS = listOf(
     Achievement("fav10", "heart", "Collector", "Favorite 10 words") { it.counts().favorites >= 10 },
     Achievement("allLevels", "globe", "Globetrotter", "Study every level") { s ->
         Words.levels.all { lv -> Words.ofLevel(lv).any { s.prog(it) != null } }
-    }
+    },
+    Achievement("streak14", "shield", "Two-Week Guardian", "14-day streak") { it.streakCount >= 14 },
+    Achievement("reviews1000", "crown", "Thousand Words", "Review 1,000 words") { it.totalReviews >= 1000 },
+    Achievement("quiz100", "target", "Sharpshooter", "Answer 100 quiz questions") { it.quizAnswered >= 100 },
+    Achievement("challenge1", "flag", "Challenge Accepted", "Complete a daily challenge") { it.challengesCompleted >= 1 }
 )
 
 /* ───────────────────────── Progress store ───────────────────────── */
@@ -265,6 +269,8 @@ class Store(context: Context) {
     var reminderHour = 19
     var reminderMinute = 0
     var translateLang = ""   // ML Kit language code for meaning translation
+    var challengeClaimedDate = ""  // last day the daily-challenge XP was claimed
+    var challengesCompleted = 0
 
     /* ── ads ── */
     /** False until the first study/quiz break completes; no interstitial before that. */
@@ -317,6 +323,8 @@ class Store(context: Context) {
         reminderHour = o.optInt("reminderHour", 19).coerceIn(0, 23)
         reminderMinute = o.optInt("reminderMinute", 0).coerceIn(0, 59)
         translateLang = o.optString("translateLang", "")
+        challengeClaimedDate = o.optString("challengeClaimedDate", "")
+        challengesCompleted = o.optInt("challengesCompleted", 0).coerceAtLeast(0)
         firstBreakDone = o.optBoolean("firstBreakDone", false)
         rewardedDate = o.optString("rewardedDate", "")
         rewardedToday = o.optInt("rewardedToday", 0).coerceAtLeast(0)
@@ -391,6 +399,8 @@ class Store(context: Context) {
         o.put("reminderHour", reminderHour)
         o.put("reminderMinute", reminderMinute)
         o.put("translateLang", translateLang)
+        o.put("challengeClaimedDate", challengeClaimedDate)
+        o.put("challengesCompleted", challengesCompleted)
         o.put("firstBreakDone", firstBreakDone)
         o.put("rewardedDate", rewardedDate)
         o.put("rewardedToday", rewardedToday)
@@ -593,6 +603,28 @@ class Store(context: Context) {
         return true
     }
 
+    /** Daily challenge: review [goal] words today, claim bonus XP once. */
+    fun dailyChallengeDone(): Boolean {
+        rolloverDay()
+        return todayReviews >= goal
+    }
+
+    fun dailyChallengeClaimed(): Boolean {
+        rolloverDay()
+        return challengeClaimedDate == todayDate
+    }
+
+    /** Claim the daily-challenge bonus. Earned by reviewing, never by ads. */
+    fun claimDailyChallenge(): Boolean {
+        if (!dailyChallengeDone() || dailyChallengeClaimed()) return false
+        challengeClaimedDate = todayDate
+        challengesCompleted++
+        addXp(DAILY_CHALLENGE_XP)
+        checkAchievements()
+        touch()
+        return true
+    }
+
     /** Mark today as an active day for the streak (study or quiz). */
     fun recordActivityDay() {
         rolloverDay()
@@ -703,6 +735,7 @@ class Store(context: Context) {
         todayReviews = 0; history.clear(); achievements.clear()
         quizAnswered = 0; quizCorrect = 0; bestQuiz = 0; bestSpeed = 0
         totalReviews = 0
+        challengeClaimedDate = ""; challengesCompleted = 0
         rewardedDate = ""; rewardedToday = 0
         hearts = MAX_HEARTS; heartsUpdatedAt = 0L
         theme = keepTheme; accent = keepAccent; goal = keepGoal
@@ -713,6 +746,7 @@ class Store(context: Context) {
         const val PREFS = "lexiquest"
         const val KEY = "state-v1"
         const val REWARDED_XP = 50
+        const val DAILY_CHALLENGE_XP = 25
         const val REWARDED_DAILY_CAP = 5
         const val MAX_HEARTS = 5
         const val HEART_REFILL_MS = 4 * 60 * 60 * 1000L  // +1 heart every 4 hours
